@@ -285,6 +285,7 @@ export class App {
   }
 
   private saveSettings(): void {
+    if (!this.titleHasSave()) return;
     if (isSaveSafe(this.core.state)) {
       this.saveIfPossible();
       return;
