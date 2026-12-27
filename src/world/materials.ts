@@ -14,12 +14,16 @@ export type SurfaceKind =
   | 'asphalt'
   | 'paint'
   | 'skin'
-  | 'paper';
+  | 'paper'
+  | 'leather';
 
 export interface PbrOptions extends THREE.MeshStandardMaterialParameters {
   surface?: SurfaceKind;
   /** Multiplies the material's normal strength (defaults to the surface preset). */
   normalStrength?: number;
+  /** Enables a physical clearcoat layer when set. */
+  clearcoat?: number;
+  clearcoatRoughness?: number;
 }
 
 let maxAnisotropy = 4;
@@ -326,6 +330,16 @@ function getSurfaceMaps(kind: SurfaceKind): SurfaceMaps {
       };
       break;
     }
+    case 'leather': {
+      const grain = (u: number, v: number) =>
+        fbm(u * 26, v * 26, 3) * 0.65 + valueNoise(u * 70, v * 70) * 0.22;
+      maps = {
+        normal: heightToNormalTexture('n:leather', 128, grain, 1.0),
+        roughness: roughnessTexture('r:leather', 64, (u, v) => 0.38 + 0.18 * fbm(u * 14, v * 14, 2)),
+        normalScale: 0.16,
+      };
+      break;
+    }
     case 'paper': {
       const fiber = (u: number, v: number) =>
         fbm(u * 15, v * 15, 3) * 0.4 + Math.abs(Math.sin(v * 50 + fbm(u * 4, v * 4, 2) * 5)) * 0.05;
@@ -405,7 +419,7 @@ function inferSurface(color: string | number): SurfaceKind {
 const materialCache = new Map<string, THREE.MeshStandardMaterial>();
 
 export function pbrMaterial(color: string | number, opts: PbrOptions = {}): THREE.MeshStandardMaterial {
-  const { surface, normalStrength, ...params } = opts;
+  const { surface, normalStrength, clearcoat, clearcoatRoughness, ...params } = opts;
   const kind = surface ?? inferSurface(color);
   const optionKey = Object.keys(params)
     .filter((k) => params[k as keyof THREE.MeshStandardMaterialParameters] !== undefined)
@@ -426,7 +440,7 @@ export function pbrMaterial(color: string | number, opts: PbrOptions = {}): THRE
           ? 0.02
           : 0;
   const normalScaleValue = normalStrength ?? maps.normalScale;
-  const mat = new THREE.MeshStandardMaterial({
+  const base = {
     color,
     roughness: 1,
     metalness,
@@ -436,7 +450,11 @@ export function pbrMaterial(color: string | number, opts: PbrOptions = {}): THRE
     envMapIntensity:
       kind === 'metal' ? 1.25 : kind === 'ceramic' ? 1.15 : kind === 'wood' ? 0.95 : 0.85,
     ...params,
-  });
+  };
+  const mat =
+    clearcoat !== undefined
+      ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat, clearcoatRoughness: clearcoatRoughness ?? 0.2 })
+      : new THREE.MeshStandardMaterial(base);
   mat.name = `${kind}:${normalizeColor(color)}`;
   materialCache.set(key, mat);
   return mat;

@@ -157,8 +157,8 @@ const GRADE_FRAGMENT = /* glsl */ `
 
     // Gentle cinematic grade: warm highlights, cool shadows, slightly richer colour.
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(vec3(luma), col, 1.1);
-    col = (col - 0.5) * 1.035 + 0.5;
+    col = mix(vec3(luma), col, 1.12);
+    col = (col - 0.5) * 1.05 + 0.5;
     col += vec3(0.012, 0.006, -0.008) * smoothstep(0.55, 1.0, luma);
     col += vec3(-0.006, 0.002, 0.01) * (1.0 - smoothstep(0.0, 0.35, luma));
 
@@ -382,7 +382,7 @@ export class PostFX {
     this.motionPass.uniforms.tDepth.value = this.depthTexture;
     this.composer.addPass(this.motionPass);
 
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.24, 0.38, 1.12);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.16, 0.3, 1.35);
     this.composer.addPass(this.bloomPass);
 
     this.outputPass = new OutputPass();
