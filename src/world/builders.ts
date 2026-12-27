@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { ITEM_DEFS, PACKS, PACK_IDS, INGREDIENTS } from '../game/config';
 import type { PlacedItem, PlotState, PackId } from '../game/types';
 import { copy } from '../ui/copy';
+import {
+  contactShadowMaterial,
+  markShadows,
+  pbrMaterial,
+  paperMaterial,
+  screenMaterial,
+  texturedRugMaterial,
+  type PbrOptions,
+} from './materials';
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
 
@@ -154,8 +163,51 @@ export function expansionTexture(): THREE.CanvasTexture {
   });
 }
 
-function lambert(color: string | number, extra: THREE.MeshLambertMaterialParameters = {}): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({ color, ...extra });
+const geometryCache = new Map<string, THREE.BufferGeometry>();
+const contactGeo = new THREE.CircleGeometry(1, 24);
+
+function cachedBox(w: number, h: number, d: number): THREE.BufferGeometry {
+  const key = `b:${w}:${h}:${d}`;
+  let g = geometryCache.get(key);
+  if (!g) {
+    g = new THREE.BoxGeometry(w, h, d);
+    geometryCache.set(key, g);
+  }
+  return g;
+}
+
+function cachedCyl(rt: number, rb: number, h: number, seg: number): THREE.BufferGeometry {
+  const key = `c:${rt}:${rb}:${h}:${seg}`;
+  let g = geometryCache.get(key);
+  if (!g) {
+    g = new THREE.CylinderGeometry(rt, rb, h, seg);
+    geometryCache.set(key, g);
+  }
+  return g;
+}
+
+function cachedSphere(r: number, ws: number, hs: number): THREE.BufferGeometry {
+  const key = `s:${r}:${ws}:${hs}`;
+  let g = geometryCache.get(key);
+  if (!g) {
+    g = new THREE.SphereGeometry(r, ws, hs);
+    geometryCache.set(key, g);
+  }
+  return g;
+}
+
+function cachedCone(r: number, h: number, seg: number): THREE.BufferGeometry {
+  const key = `k:${r}:${h}:${seg}`;
+  let g = geometryCache.get(key);
+  if (!g) {
+    g = new THREE.ConeGeometry(r, h, seg);
+    geometryCache.set(key, g);
+  }
+  return g;
+}
+
+function lambert(color: string | number, extra: PbrOptions = {}): THREE.MeshStandardMaterial {
+  return pbrMaterial(color, extra);
 }
 
 function box(
@@ -166,10 +218,12 @@ function box(
   x: number,
   y: number,
   z: number,
-  extra: THREE.MeshLambertMaterialParameters = {},
+  extra: PbrOptions = {},
 ): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lambert(color, extra));
+  const m = new THREE.Mesh(cachedBox(w, h, d), lambert(color, extra));
   m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
   return m;
 }
 
@@ -182,40 +236,56 @@ function cyl(
   y: number,
   z: number,
   seg = 12,
-  extra: THREE.MeshLambertMaterialParameters = {},
+  extra: PbrOptions = {},
 ): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), lambert(color, extra));
+  const m = new THREE.Mesh(cachedCyl(rt, rb, h, seg), lambert(color, extra));
   m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
   return m;
 }
 
-function sph(r: number, color: string | number, x: number, y: number, z: number, ws = 10, hs = 8): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, ws, hs), lambert(color));
+function sph(
+  r: number,
+  color: string | number,
+  x: number,
+  y: number,
+  z: number,
+  ws = 10,
+  hs = 8,
+  extra: PbrOptions = {},
+): THREE.Mesh {
+  const m = new THREE.Mesh(cachedSphere(r, ws, hs), lambert(color, extra));
   m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
   return m;
 }
 
 function cone(r: number, h: number, color: string | number, x: number, y: number, z: number, seg = 10): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), lambert(color));
+  const m = new THREE.Mesh(cachedCone(r, h, seg), lambert(color));
   m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
   return m;
 }
 
 function blobShadow(w: number, d: number, radiusScale = 0.62): THREE.Mesh {
-  const geo = new THREE.CircleGeometry(1, 18);
-  const mat = new THREE.MeshBasicMaterial({ color: 0x2b2216, transparent: true, opacity: 0.16, depthWrite: false });
-  const m = new THREE.Mesh(geo, mat);
+  const m = new THREE.Mesh(contactGeo, contactShadowMaterial());
   m.rotation.x = -Math.PI / 2;
   m.scale.set(w * radiusScale, d * radiusScale, 1);
-  m.position.y = 0.012;
+  m.position.y = 0.026;
+  m.userData.contactShadow = true;
+  m.userData.noShadow = true;
+  m.renderOrder = 2;
   return m;
 }
 
 function plaque(text: string, w: number, h: number, x: number, y: number, z: number, bg = '#f6ecd8', fg = '#2e2921'): THREE.Mesh {
   const tex = textTexture(text, { w: 256, h: 128, bg, fg, size: 58 });
-  const mat = new THREE.MeshBasicMaterial({ map: tex });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), paperMaterial(tex));
   m.position.set(x, y, z);
+  m.userData.noShadow = true;
   return m;
 }
 
@@ -234,7 +304,7 @@ function buildShelfPacks(g: THREE.Group, item: PlacedItem): void {
     const y = rows[row] ?? 1.56;
     const color = PACKS[pack].color;
     g.add(box(0.24, 0.2, 0.24, color, x, y, 0.02));
-    const label = plaque(copy.world3d.tea, 0.2, 0.1, x, y + 0.005, 0.145, '#fbf3df', '#3a3127');
+    const label = plaque(copy.world3d.tea, 0.2, 0.1, x, y + 0.005, 0.148, '#fbf3df', '#3a3127');
     g.add(label);
   });
 }
@@ -269,9 +339,10 @@ function buildTeaBar(g: THREE.Group, item: PlacedItem): void {
     g.add(box(0.38, 0.34, 0.3, '#2f6b6e', 0.38, 1.15, -0.14));
     const screen = new THREE.Mesh(
       new THREE.PlaneGeometry(0.26, 0.16),
-      new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.auto, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 }) }),
+      screenMaterial(textTexture(copy.world3d.auto, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 })),
     );
-    screen.position.set(0.38, 1.17, 0.015);
+    screen.position.set(0.38, 1.17, 0.024);
+    screen.userData.noShadow = true;
     g.add(screen);
     g.add(cyl(0.025, 0.025, 0.2, '#2f6b6e', 0.38, 1.42, -0.14));
   }
@@ -287,9 +358,10 @@ function buildCashier(g: THREE.Group, item: PlacedItem): void {
   const screenTex = item.modules.autoCashier
     ? textTexture(copy.world3d.auto, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 })
     : textTexture(copy.world3d.pay, { bg: '#f6ecd8', fg: '#3a3127', size: 64 });
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.16), new THREE.MeshBasicMaterial({ map: screenTex }));
-  screen.position.set(0.12, 1.14, 0.025);
-  screen.rotation.x = -0.25;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.16), screenMaterial(screenTex));
+  screen.position.set(0.12, 1.16, 0.058);
+  screen.rotation.x = -0.22;
+  screen.userData.noShadow = true;
   g.add(screen);
   // card reader
   g.add(box(0.16, 0.05, 0.2, '#2f6b6e', -0.24, 1.02, 0.16));
@@ -540,9 +612,10 @@ function buildAutoOrder(g: THREE.Group): void {
   g.add(box(0.74, 0.08, 0.58, '#4d5c63', 0, 0.04, 0));
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.46, 0.62),
-    new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.autoOrder, { bg: '#f6ecd8', fg: '#244340', size: 60 }) }),
+    screenMaterial(textTexture(copy.world3d.autoOrder, { bg: '#f6ecd8', fg: '#244340', size: 60 })),
   );
-  screen.position.set(0, 0.98, 0.235);
+  screen.position.set(0, 0.98, 0.238);
+  screen.userData.noShadow = true;
   g.add(screen);
   g.add(box(0.3, 0.14, 0.08, '#d9b887', 0, 0.52, 0.25));
   for (let i = 0; i < 3; i++) g.add(box(0.05, 0.03, 0.02, '#e8c22e', -0.08 + i * 0.08, 0.52, 0.3));
@@ -551,6 +624,7 @@ function buildAutoOrder(g: THREE.Group): void {
 }
 
 function buildBotDock(g: THREE.Group, accent: string): void {
+  g.add(blobShadow(0.88, 0.88, 0.6));
   g.add(box(0.8, 0.12, 0.8, '#4d5c63', 0, 0.06, 0));
   g.add(box(0.7, 0.04, 0.7, accent, 0, 0.13, 0));
   for (const [x, z] of [
@@ -586,9 +660,10 @@ function buildPrepRobot(g: THREE.Group): void {
   // screen
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.34, 0.22),
-    new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.prep, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 }) }),
+    screenMaterial(textTexture(copy.world3d.prep, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 })),
   );
-  screen.position.set(0.58, 0.52, 0.405);
+  screen.position.set(0.58, 0.52, 0.408);
+  screen.userData.noShadow = true;
   g.add(screen);
 }
 
@@ -648,10 +723,11 @@ function buildItemVisual(item: PlacedItem): THREE.Group {
       break;
     case 'rug': {
       const tex = rugTexture();
-      const mat = new THREE.MeshLambertMaterial({ map: tex });
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.94, 1.94), mat);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.94, 1.94), texturedRugMaterial(tex));
       m.rotation.x = -Math.PI / 2;
       m.position.y = 0.018;
+      m.receiveShadow = true;
+      m.userData.noShadow = true;
       g.add(m);
       break;
     }
@@ -674,6 +750,15 @@ function buildItemVisual(item: PlacedItem): THREE.Group {
       g.add(box(0.8, 0.8, 0.8, '#b98a55', 0, 0.4, 0));
       break;
   }
+  let hasContactShadow = false;
+  g.traverse((o) => {
+    if (o.userData.contactShadow) hasContactShadow = true;
+  });
+  if (!hasContactShadow && item.type !== 'rug') {
+    const def = ITEM_DEFS[item.type];
+    if (def) g.add(blobShadow(def.w * 0.96, def.d * 0.96, 0.62));
+  }
+  markShadows(g);
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) {
       o.userData.hit = { type: 'item', uid: item.uid };
@@ -711,46 +796,49 @@ const HAIRS = ['#3a2a1e', '#5a3a24', '#1f1c19', '#8a5a32', '#6b4a2e', '#c9a35a',
 export function buildCustomer(colorIndex: number): THREE.Group {
   const idx = ((colorIndex % 8) + 8) % 8;
   const g = new THREE.Group();
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.34, 14),
-    new THREE.MeshBasicMaterial({ color: 0x2b2216, transparent: true, opacity: 0.18, depthWrite: false }),
-  );
+  const shadow = new THREE.Mesh(contactGeo, contactShadowMaterial());
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.012;
+  shadow.scale.set(0.55, 0.55, 1);
+  shadow.position.y = 0.024;
+  shadow.userData.noShadow = true;
+  shadow.renderOrder = 2;
   g.add(shadow);
   // legs
-  g.add(cyl(0.07, 0.075, 0.44, PANTS[idx], -0.09, 0.25, 0, 8));
-  g.add(cyl(0.07, 0.075, 0.44, PANTS[idx], 0.09, 0.25, 0, 8));
+  g.add(cyl(0.07, 0.075, 0.44, PANTS[idx], -0.09, 0.25, 0, 8, { surface: 'fabric' }));
+  g.add(cyl(0.07, 0.075, 0.44, PANTS[idx], 0.09, 0.25, 0, 8, { surface: 'fabric' }));
   // body
-  g.add(cyl(0.2, 0.24, 0.52, SHIRTS[idx], 0, 0.74, 0, 10));
+  g.add(cyl(0.2, 0.24, 0.52, SHIRTS[idx], 0, 0.74, 0, 10, { surface: 'fabric' }));
   // arms
-  const armL = cyl(0.055, 0.06, 0.42, SHIRTS[idx], -0.27, 0.76, 0, 8);
+  const armL = cyl(0.055, 0.06, 0.42, SHIRTS[idx], -0.27, 0.76, 0, 8, { surface: 'fabric' });
   armL.rotation.z = 0.2;
   g.add(armL);
-  const armR = cyl(0.055, 0.06, 0.42, SHIRTS[idx], 0.27, 0.76, 0, 8);
+  const armR = cyl(0.055, 0.06, 0.42, SHIRTS[idx], 0.27, 0.76, 0, 8, { surface: 'fabric' });
   armR.rotation.z = -0.2;
   g.add(armR);
   // head
-  g.add(sph(0.18, SKINS[idx], 0, 1.18, 0, 12, 10));
+  g.add(sph(0.18, SKINS[idx], 0, 1.18, 0, 12, 10, { surface: 'skin' }));
   // hair cap
   const hair = new THREE.Mesh(
     new THREE.SphereGeometry(0.19, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    lambert(HAIRS[idx]),
+    pbrMaterial(HAIRS[idx], { surface: 'fabric' }),
   );
   hair.position.set(0, 1.21, 0);
+  hair.castShadow = true;
+  hair.receiveShadow = true;
   g.add(hair);
+  markShadows(g);
   return g;
 }
 
 export function buildBot(kind: 'stockbot' | 'serverbot' | 'gardenbot'): THREE.Group {
   const g = new THREE.Group();
   const accent = kind === 'stockbot' ? '#e8c22e' : kind === 'serverbot' ? '#6fc3b6' : '#8fbf8a';
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.3, 12),
-    new THREE.MeshBasicMaterial({ color: 0x2b2216, transparent: true, opacity: 0.18, depthWrite: false }),
-  );
+  const shadow = new THREE.Mesh(contactGeo, contactShadowMaterial());
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.012;
+  shadow.scale.set(0.48, 0.48, 1);
+  shadow.position.y = 0.024;
+  shadow.userData.noShadow = true;
+  shadow.renderOrder = 2;
   g.add(shadow);
   // wheels
   g.add(cyl(0.08, 0.08, 0.07, '#2e2921', -0.2, 0.09, 0.16, 8));
@@ -777,5 +865,6 @@ export function buildBot(kind: 'stockbot' | 'serverbot' | 'gardenbot'): THREE.Gr
   if (kind === 'stockbot') {
     g.add(box(0.3, 0.14, 0.26, '#c58b52', 0, 0.58, 0));
   }
+  markShadows(g);
   return g;
 }
