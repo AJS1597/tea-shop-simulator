@@ -1,0 +1,8 @@
+# Local planning file - never commit
+SPEC.md
+
+# Dependencies and local output
+node_modules/
+dist/
+*.local
+.DS_Store

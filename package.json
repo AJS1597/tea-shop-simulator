@@ -1,0 +1,30 @@
+{
+  "name": "tea-shop-simulator",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A cozy first-person tea shop game.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "audit:single": "node scripts/audit-singlefile.mjs",
+    "audit:ui": "node scripts/audit-ui.mjs",
+    "audit:attribution": "node scripts/audit-attribution.mjs",
+    "audit": "npm run audit:single && npm run audit:ui && npm run audit:attribution",
+    "check": "npm run typecheck && npm run test && npm run build && npm run audit"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}
