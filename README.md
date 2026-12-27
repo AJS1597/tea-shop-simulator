@@ -10,7 +10,7 @@ Playable through Day 1 and the full shop progression: 10 levels, the backroom, t
 
 ## Play
 
-GitHub Pages: <https://ajs1597.github.io/tea-shop-simulator/>
+GitHub Pages: <https://www.kordindustries.com/tea-shop-simulator/>
 
 The game also runs from a local copy of `dist/index.html`.
 

@@ -459,6 +459,14 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     type: 'lamp', cost: 3500, w: 1, d: 1, room: 'shop', unlock: 3, sellable: true,
     catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 1,
   },
+  teaset: {
+    type: 'teaset', cost: 4500, w: 1, d: 1, room: 'shop', unlock: 10, sellable: true,
+    catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 2,
+  },
+  folding: {
+    type: 'folding', cost: 6000, w: 2, d: 1, room: 'shop', unlock: 10, sellable: true,
+    catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 3,
+  },
   autoorder: {
     type: 'autoorder', cost: 10000, w: 1, d: 1, room: 'shop', unlock: 6, sellable: true,
     catalog: true, blocking: true, category: 'automation', max: 1, needsBackroom: false, cozy: 0,
@@ -483,11 +491,11 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
 
 export const CATALOG_TYPES: ItemType[] = [
   'cashier', 'teabar', 'shelf', 'table', 'chair', 'couch', 'booth',
-  'growplot', 'plant', 'rug', 'vase', 'lamp',
+  'growplot', 'plant', 'rug', 'vase', 'lamp', 'teaset', 'folding',
   'autoorder', 'stockbot', 'preprobot', 'serverbot', 'gardenbot',
 ];
 
-export const DECOR_TYPES: ItemType[] = ['plant', 'rug', 'vase', 'lamp'];
+export const DECOR_TYPES: ItemType[] = ['plant', 'rug', 'vase', 'lamp', 'teaset', 'folding'];
 export const AUTO_ITEM_TYPES: ItemType[] = ['autoorder', 'stockbot', 'preprobot', 'serverbot', 'gardenbot'];
 
 // ---------------------------------------------------------------------------

@@ -539,6 +539,7 @@ export class GameCore {
       tips: rt.tipsToday,
       refunds,
       supplies: rt.stockSpentToday,
+      purchases: rt.otherSpendToday,
       goalTea: rt.goalTea,
       goalRetail: rt.goalRetail,
       goalMet,
@@ -1664,8 +1665,16 @@ export class GameCore {
   refillCan(): ActionResult {
     if (!this.state.upgrades.wateringCan) return fail('need_can');
     this.state.canCharges = 6;
-    this.emit('canRefilled');
+    this.emit('canRefilled', { charges: this.state.canCharges });
     return ok;
+  }
+
+  refillCharge(): boolean {
+    if (!this.state.upgrades.wateringCan) return false;
+    if (this.state.canCharges >= 6) return false;
+    this.state.canCharges += 1;
+    this.emit('canRefilled', { charges: this.state.canCharges });
+    return true;
   }
 
   // -------------------------------------------------------------------------

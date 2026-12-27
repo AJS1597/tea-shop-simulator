@@ -105,6 +105,8 @@ export const copy = {
     rug: 'Rug',
     vase: 'Vase',
     lamp: 'Floor Lamp',
+    teaset: 'Tea Set Display',
+    folding: 'Folding Screen',
     autoorder: 'Auto-Order Terminal',
     stockbot: 'Stock Bot Dock',
     preprobot: 'Prep Robot',
@@ -129,6 +131,8 @@ export const copy = {
     rug: 'Customers wait a little longer.',
     vase: 'Customers wait a little longer.',
     lamp: 'Customers wait a little longer.',
+    teaset: 'Customers wait a little longer.',
+    folding: 'Customers wait a little longer.',
     autoorder: 'Orders supplies automatically.',
     stockbot: 'Unpacks boxed orders and restocks shelves.',
     preprobot: 'Prepares ingredients for auto orders.',
@@ -190,7 +194,7 @@ export const copy = {
     7: ['Prep Robot'],
     8: ['Auto-Brewer', 'Server Bot Dock'],
     9: ['Auto-Cashier', 'Garden Bot Dock'],
-    10: ['Two decorations', 'Free play'],
+    10: ['Tea Set Display', 'Folding Screen', 'Free play'],
   } as Record<number, string[]>,
 
   levelTooltips: {

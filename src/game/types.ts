@@ -39,6 +39,8 @@ export type ItemType =
   | 'rug'
   | 'vase'
   | 'lamp'
+  | 'teaset'
+  | 'folding'
   | 'autoorder'
   | 'stockbot'
   | 'preprobot'
@@ -108,6 +110,7 @@ export interface DaySummary {
   tips: number;
   refunds: number;
   supplies: number;
+  purchases: number;
   goalTea: number;
   goalRetail: number;
   goalMet: boolean;

@@ -156,6 +156,8 @@ export class App {
   private pendingLevelUps: number[] = [];
   private localNotice: { text: string; until: number } | null = null;
   private cardTimer: number | null = null;
+  private refillActive = false;
+  private refillAccum = 0;
 
   private storageBlocked = false;
   private savingNoticeUntil = 0;
@@ -257,6 +259,7 @@ export class App {
         this.simAcc = 0;
       }
     }
+    this.updateRefill(dt);
     this.handleAutoTransitions();
     this.world.frame(dt);
     this.updateHud();
@@ -989,6 +992,36 @@ export class App {
       ${held ? `<div class="hud-held">${held}</div>` : ''}`;
   }
 
+  private updateRefill(dt: number): void {
+    if (!this.refillActive) return;
+    if (this.overlay) {
+      this.refillActive = false;
+      this.refillAccum = 0;
+      return;
+    }
+    const hit = this.world.getCenterHit();
+    if (
+      !hit ||
+      hit.type !== 'tap' ||
+      !this.core.state.upgrades.wateringCan ||
+      this.core.state.canCharges >= 6
+    ) {
+      this.refillActive = false;
+      this.refillAccum = 0;
+      return;
+    }
+    this.refillAccum += dt;
+    let changed = false;
+    while (this.refillAccum >= 0.25 && this.core.state.canCharges < 6) {
+      this.refillAccum -= 0.25;
+      if (this.core.refillCharge()) {
+        changed = true;
+        this.audio.play('water');
+      }
+    }
+    if (changed) this.afterAction();
+  }
+
   private clock(seconds: number): string {
     const s = Math.max(0, Math.ceil(seconds));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -1049,9 +1082,7 @@ export class App {
         st.canCharges < 6
       ) {
         return this.enabled(copy.prompts.refillCan, () => {
-          const res = this.core.refillCan();
-          if (res.ok) this.audio.play('water');
-          this.afterAction();
+          this.refillActive = true;
         });
       }
       return null;
@@ -1580,43 +1611,43 @@ export class App {
     key: string | undefined,
     ov: Extract<Overlay, { kind: 'stockroom' }>,
   ): void {
-    if (!key) return;
-    const id = key as IngredientId;
-    if (!INGREDIENTS[id]) return;
     const st = this.core.state;
-    if (action === 'stock-inc') {
-      const stock = stockOf(st, rawKey(id));
-      let pendingTotal = 0;
-      for (const k of INGREDIENT_IDS) pendingTotal += ov.pending[k] ?? 0;
+    if (action === 'stock-inc' || action === 'stock-dec') {
+      if (!key) return;
+      const id = key as IngredientId;
+      if (!INGREDIENTS[id]) return;
       const cur = ov.pending[id] ?? 0;
-      if (cur < stock && this.core.carriedTotal() + pendingTotal < MAX_CARRIED) {
-        ov.pending[id] = cur + 1;
-        this.renderOverlay();
-      }
-    } else if (action === 'stock-dec') {
-      const cur = ov.pending[id] ?? 0;
-      if (cur > 0) {
+      if (action === 'stock-inc') {
+        const stock = stockOf(st, rawKey(id));
+        let pendingTotal = 0;
+        for (const k of INGREDIENT_IDS) pendingTotal += ov.pending[k] ?? 0;
+        if (cur < stock && this.core.carriedTotal() + pendingTotal < MAX_CARRIED) {
+          ov.pending[id] = cur + 1;
+          this.renderOverlay();
+        }
+      } else if (cur > 0) {
         if (cur <= 1) delete ov.pending[id];
         else ov.pending[id] = cur - 1;
         this.renderOverlay();
       }
-    } else if (action === 'stock-take') {
-      const amounts: Partial<Record<IngredientId, number>> = {};
-      let total = 0;
-      for (const k of INGREDIENT_IDS) {
-        const n = ov.pending[k] ?? 0;
-        if (n > 0) {
-          amounts[k] = n;
-          total += n;
-        }
+      return;
+    }
+    if (action !== 'stock-take') return;
+    const amounts: Partial<Record<IngredientId, number>> = {};
+    let total = 0;
+    for (const k of INGREDIENT_IDS) {
+      const n = ov.pending[k] ?? 0;
+      if (n > 0) {
+        amounts[k] = n;
+        total += n;
       }
-      if (total === 0) return;
-      const res = this.core.takeIngredients(amounts);
-      if (res.ok) {
-        this.audio.play('click');
-        this.afterAction();
-        this.closeToPlay(true);
-      }
+    }
+    if (total === 0) return;
+    const res = this.core.takeIngredients(amounts);
+    if (res.ok) {
+      this.audio.play('click');
+      this.afterAction();
+      this.closeToPlay(true);
     }
   }
 
@@ -1672,41 +1703,43 @@ export class App {
     ov: Extract<Overlay, { kind: 'shelf' }>,
   ): void {
     const shelf = this.core.itemByUid(ov.shelfUid);
-    if (!shelf || shelf.type !== 'shelf' || !key) return;
-    const p = key as PackId;
-    if (!PACKS[p]) return;
-    const current = shelf.shelf[p] ?? 0;
-    const target = ov.targets[p] ?? current;
-    if (action === 'shelf-inc') {
-      const sumAll = PACK_IDS.reduce(
-        (a, x) =>
-          a +
-          (PACKS[x].unlock <= this.core.level
-            ? (ov.targets[x] ?? shelf.shelf[x] ?? 0)
-            : 0),
-        0,
-      );
-      const storage = stockOf(this.core.state, packKey(p));
-      if (target < current + storage && sumAll < SHELF_CAPACITY) {
-        ov.targets[p] = target + 1;
-        this.renderOverlay();
-      }
-    } else if (action === 'shelf-dec') {
-      if (target > 0) {
+    if (!shelf || shelf.type !== 'shelf') return;
+    if (action === 'shelf-inc' || action === 'shelf-dec') {
+      if (!key) return;
+      const p = key as PackId;
+      if (!PACKS[p]) return;
+      const current = shelf.shelf[p] ?? 0;
+      const target = ov.targets[p] ?? current;
+      if (action === 'shelf-inc') {
+        const sumAll = PACK_IDS.reduce(
+          (a, x) =>
+            a +
+            (PACKS[x].unlock <= this.core.level
+              ? (ov.targets[x] ?? shelf.shelf[x] ?? 0)
+              : 0),
+          0,
+        );
+        const storage = stockOf(this.core.state, packKey(p));
+        if (target < current + storage && sumAll < SHELF_CAPACITY) {
+          ov.targets[p] = target + 1;
+          this.renderOverlay();
+        }
+      } else if (target > 0) {
         ov.targets[p] = target - 1;
         this.renderOverlay();
       }
-    } else if (action === 'shelf-apply') {
-      const map: Partial<Record<PackId, number>> = {};
-      for (const x of PACK_IDS) {
-        if (PACKS[x].unlock <= this.core.level) map[x] = ov.targets[x] ?? shelf.shelf[x] ?? 0;
-      }
-      const res = this.core.setShelfStock(ov.shelfUid, map);
-      if (res.ok) {
-        this.audio.play('click');
-        this.afterAction();
-        this.closeToPlay(true);
-      }
+      return;
+    }
+    if (action !== 'shelf-apply') return;
+    const map: Partial<Record<PackId, number>> = {};
+    for (const x of PACK_IDS) {
+      if (PACKS[x].unlock <= this.core.level) map[x] = ov.targets[x] ?? shelf.shelf[x] ?? 0;
+    }
+    const res = this.core.setShelfStock(ov.shelfUid, map);
+    if (res.ok) {
+      this.audio.play('click');
+      this.afterAction();
+      this.closeToPlay(true);
     }
   }
 

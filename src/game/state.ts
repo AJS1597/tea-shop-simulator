@@ -216,7 +216,7 @@ export function normalizeState(raw: unknown): GameState | null {
     pendingDeliveries: Array.isArray(r.pendingDeliveries) ? r.pendingDeliveries : [],
     pendingItems: { ...(r.pendingItems ?? {}) },
     flags: { ...base.flags, ...(r.flags ?? {}) },
-    lastSummary: r.lastSummary ?? null,
+    lastSummary: r.lastSummary ? { ...r.lastSummary, purchases: r.lastSummary.purchases ?? 0 } : null,
     phase: r.phase === 'summary' ? 'summary' : 'morning',
   };
   if (!state.items.some((it) => it.type === 'cashier')) return null;

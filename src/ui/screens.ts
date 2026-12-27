@@ -397,12 +397,14 @@ export function summaryScreen(s: DaySummary): string {
   const net = s.moneyAfter - s.moneyBefore;
   const refundPart = s.refunds > 0 ? signedMoney(-s.refunds) : money(0);
   const suppliesPart = s.supplies > 0 ? signedMoney(-s.supplies) : money(0);
+  const purchases = s.purchases ?? 0;
   const rows: [string, string, string?][] = [
     [copy.summary.sales, money(s.teaSales + s.retailSales)],
     [copy.summary.tips, money(s.tips)],
     [copy.summary.refunds, refundPart],
     [copy.summary.supplies, suppliesPart],
   ];
+  if (purchases !== 0) rows.push([copy.summary.purchases, signedMoney(-purchases)]);
   if (s.goalMet && s.goalReward > 0) {
     rows.push([copy.summary.goal, copy.summary.goalMet(signedMoney(s.goalReward)), 'is-met']);
   } else {

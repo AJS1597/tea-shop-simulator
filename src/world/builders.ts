@@ -451,6 +451,35 @@ function buildLamp(g: THREE.Group): void {
   g.add(cyl(0.27, 0.27, 0.03, '#c9a35a', 0, 1.88, 0, 14));
 }
 
+function buildTeaset(g: THREE.Group): void {
+  g.add(blobShadow(0.8, 0.8, 0.6));
+  g.add(box(0.62, 0.5, 0.62, '#d9b887', 0, 0.25, 0));
+  g.add(box(0.68, 0.06, 0.68, '#b77c45', 0, 0.53, 0));
+  g.add(cyl(0.34, 0.34, 0.04, '#3f6f68', 0, 0.58, 0, 16));
+  g.add(sph(0.17, '#3f6f68', 0, 0.78, 0, 12, 10));
+  g.add(cyl(0.05, 0.08, 0.06, '#2f5752', 0, 0.98, 0, 10));
+  g.add(sph(0.035, '#2f5752', 0, 1.05, 0, 8, 6));
+  g.add(box(0.16, 0.06, 0.06, '#3f6f68', 0.21, 0.82, 0));
+  g.add(cyl(0.06, 0.045, 0.09, '#f0e3c4', 0.21, 0.65, 0.18, 10));
+  g.add(cyl(0.06, 0.045, 0.09, '#f0e3c4', -0.2, 0.65, 0.16, 10));
+}
+
+function buildFolding(g: THREE.Group): void {
+  g.add(blobShadow(1.7, 0.75, 0.5));
+  const panelXs = [-0.6, 0, 0.6];
+  const panelRot = [0.16, 0, -0.16];
+  panelXs.forEach((px, i) => {
+    const panel = new THREE.Group();
+    panel.position.set(px, 0, i === 1 ? 0.04 : -0.04);
+    panel.rotation.y = panelRot[i];
+    panel.add(box(0.56, 1.5, 0.05, '#7d5a34', 0, 0.78, 0));
+    panel.add(box(0.44, 1.22, 0.065, '#efe3c8', 0, 0.8, 0));
+    panel.add(box(0.56, 0.08, 0.08, '#5f4227', 0, 1.56, 0));
+    panel.add(sph(0.07, '#3f6f68', 0, 1.14, 0.05, 8, 6));
+    g.add(panel);
+  });
+}
+
 function buildGrowPlot(g: THREE.Group, item: PlacedItem): void {
   g.add(blobShadow(0.92, 0.92, 0.62));
   g.add(box(0.9, 0.3, 0.9, '#9b7244', 0, 0.15, 0));
@@ -610,6 +639,12 @@ function buildItemVisual(item: PlacedItem): THREE.Group {
       break;
     case 'lamp':
       buildLamp(g);
+      break;
+    case 'teaset':
+      buildTeaset(g);
+      break;
+    case 'folding':
+      buildFolding(g);
       break;
     case 'rug': {
       const tex = rugTexture();
