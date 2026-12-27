@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ITEM_DEFS, PACKS, PACK_IDS, INGREDIENTS } from '../game/config';
 import type { PlacedItem, PlotState, PackId } from '../game/types';
+import { copy } from '../ui/copy';
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
 
@@ -149,7 +150,7 @@ export function expansionTexture(): THREE.CanvasTexture {
     ctx.font = "700 40px Georgia, 'Times New Roman', serif";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Shop Expansion', w / 2, h / 2 + 2);
+    ctx.fillText(copy.world3d.expansion, w / 2, h / 2 + 2);
   });
 }
 
@@ -233,7 +234,7 @@ function buildShelfPacks(g: THREE.Group, item: PlacedItem): void {
     const y = rows[row] ?? 1.56;
     const color = PACKS[pack].color;
     g.add(box(0.24, 0.2, 0.24, color, x, y, 0.02));
-    const label = plaque('Tea', 0.2, 0.1, x, y + 0.005, 0.145, '#fbf3df', '#3a3127');
+    const label = plaque(copy.world3d.tea, 0.2, 0.1, x, y + 0.005, 0.145, '#fbf3df', '#3a3127');
     g.add(label);
   });
 }
@@ -268,7 +269,7 @@ function buildTeaBar(g: THREE.Group, item: PlacedItem): void {
     g.add(box(0.38, 0.34, 0.3, '#2f6b6e', 0.38, 1.15, -0.14));
     const screen = new THREE.Mesh(
       new THREE.PlaneGeometry(0.26, 0.16),
-      new THREE.MeshBasicMaterial({ map: textTexture('Auto', { bg: '#d7efe9', fg: '#1f4b4c', size: 64 }) }),
+      new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.auto, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 }) }),
     );
     screen.position.set(0.38, 1.17, 0.015);
     g.add(screen);
@@ -284,8 +285,8 @@ function buildCashier(g: THREE.Group, item: PlacedItem): void {
   // register
   g.add(box(0.38, 0.24, 0.2, '#4d5c63', 0.12, 1.12, -0.08));
   const screenTex = item.modules.autoCashier
-    ? textTexture('Auto', { bg: '#d7efe9', fg: '#1f4b4c', size: 64 })
-    : textTexture('Pay', { bg: '#f6ecd8', fg: '#3a3127', size: 64 });
+    ? textTexture(copy.world3d.auto, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 })
+    : textTexture(copy.world3d.pay, { bg: '#f6ecd8', fg: '#3a3127', size: 64 });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.16), new THREE.MeshBasicMaterial({ map: screenTex }));
   screen.position.set(0.12, 1.14, 0.025);
   screen.rotation.x = -0.25;
@@ -406,7 +407,7 @@ function buildStorage(g: THREE.Group): void {
     g.add(box(0.06, 0.74, 0.9, '#9b7244', x, 0.37, 0));
   }
   g.add(box(0.86, 0.08, 0.05, '#6f5233', 0, 0.47, 0.435));
-  const label = plaque('Stock', 0.42, 0.21, 0, 0.25, 0.442, '#f6ecd8', '#3a3127');
+  const label = plaque(copy.world3d.stock, 0.42, 0.21, 0, 0.25, 0.442, '#f6ecd8', '#3a3127');
   g.add(label);
   // open lid flap
   g.add(box(0.86, 0.06, 0.8, '#c99a64', 0, 0.92, -0.32));
@@ -510,7 +511,7 @@ function buildAutoOrder(g: THREE.Group): void {
   g.add(box(0.74, 0.08, 0.58, '#4d5c63', 0, 0.04, 0));
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.46, 0.62),
-    new THREE.MeshBasicMaterial({ map: textTexture('Auto\nOrder', { bg: '#f6ecd8', fg: '#244340', size: 60 }) }),
+    new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.autoOrder, { bg: '#f6ecd8', fg: '#244340', size: 60 }) }),
   );
   screen.position.set(0, 0.98, 0.235);
   g.add(screen);
@@ -556,7 +557,7 @@ function buildPrepRobot(g: THREE.Group): void {
   // screen
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.34, 0.22),
-    new THREE.MeshBasicMaterial({ map: textTexture('Prep', { bg: '#d7efe9', fg: '#1f4b4c', size: 64 }) }),
+    new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.prep, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 }) }),
   );
   screen.position.set(0.58, 0.52, 0.405);
   g.add(screen);

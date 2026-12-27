@@ -1,29 +1,34 @@
 # Tea Shop Simulator
 
-A cozy first-person tea shop game for the browser. Take orders, pay customers at the register, brew tea from ingredients you prepare yourself, stock tea bag packs, grow plants in a backroom, and automate the shop piece by piece.
+A first-person tea shop game in the browser. Take orders, pay customers at the register, brew tea from ingredients you prepare yourself, stock tea bag packs, grow plants in the backroom, and automate the shop piece by piece.
 
 The game builds to one self-contained HTML file.
 
 ## Status
 
-In development. The repository, build, audits, and Pages workflow are in place. Gameplay milestones are added below as they ship.
+Playable through Day 1 and the full shop progression: 10 levels, the backroom, the garden, retail shelves, upgrades, and all seven automation steps.
 
 ## Play
 
-The GitHub Pages link is added here after the first deployment.
+GitHub Pages: <https://ajs1597.github.io/tea-shop-simulator/>
+
+The game also runs from a local copy of `dist/index.html`.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| WASD | Walk |
+| W A S D | Walk |
 | Mouse | Look |
 | E or left click | Use the highlighted thing |
 | B | Open or close the Shop Planner |
 | O | Online Store |
 | U | Upgrades |
 | R | Rotate an item while placing it |
+| 1, 2, 3 | Pick an order at the Tea Bar |
 | Esc | Back, cancel, or pause |
+
+Right-drag looks around when the mouse cannot be locked.
 
 ## Run locally
 
@@ -41,8 +46,14 @@ npm run build
 npm run audit
 ```
 
-The single-file build is `dist/index.html`. It has no external requests, links, ads, trackers, or name entry. The local notes file and build output are not tracked.
+`npm run check` runs all four in order. The build is `dist/index.html`, with no external requests, links, ads, trackers, or name entry. The local notes file and build output are not tracked.
+
+For the Coolmath submission, upload `dist/index.html` from `npm run build`.
 
 ## Tests
 
-`npm test` runs headless logic and UI tests. `npm run audit` checks the built file, the interface rules, and repository attribution.
+`npm test` runs headless logic tests. `npm run audit` checks the single-file build, the interface rules, attribution, and that the local spec stays private.
+
+## Credits
+
+Tea Shop Simulator. Built with Three.js (MIT License).

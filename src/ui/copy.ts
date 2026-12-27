@@ -27,6 +27,20 @@ export function orderList(ids: number[]): string {
   return `orders ${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
 }
 
+export const TASTE_WORDS = ['None', 'A hint', 'A little', 'Some', 'A lot', 'Very'] as const;
+
+export function wordForPoints(points: number): string {
+  return TASTE_WORDS[Math.max(0, Math.min(TASTE_WORDS.length - 1, Math.round(points)))];
+}
+
+export function goalLine(tea: number, retail: number): string {
+  const parts: string[] = [];
+  if (tea > 0) parts.push(`${tea} ${plural(tea, 'tea order', 'tea orders')}`);
+  if (retail > 0) parts.push(`${retail} ${plural(retail, 'tea bag sale', 'tea bag sales')}`);
+  if (parts.length === 0) return '';
+  return `Goal: ${parts.join(' and ')} · +$25`;
+}
+
 export const copy = {
   title: 'Tea Shop Simulator',
   savingUnavailable: 'Saving is not available. Progress lasts this session.',
@@ -344,6 +358,7 @@ export const copy = {
   tutorial: {
     openShop: 'Open the shop at the door sign · E',
     takeOrder: 'Take the order and payment at the Cashier · E',
+    takeCup: 'Take the tea from the Tea Bar pickup rack · E',
     takeIngredients: 'Take ingredients from the Storage Crate · E',
     prepare: 'Prepare the ingredients at a station · E',
     mixBrew: 'Mix and brew the tea at the Tea Bar · E',
@@ -424,8 +439,9 @@ export const copy = {
       seeds: 'Seeds and fertilizer',
       packs: 'Tea bags',
     },
-    caseLine: (units: number, price: string, stock: number, kind: string) =>
+    caseLine: (units: number, price: string, stock: number) =>
       `Case of ${units} · ${price} · Stock ${stock}`,
+    fertilizerName: 'Fertilizer',
     primary: (total: string) => `Place order · ${total}`,
     deliveryNote: 'Delivery arrives at the door 15 seconds after the shop opens.',
     nothingTip: 'Choose at least one case',
@@ -444,7 +460,7 @@ export const copy = {
     sectionPacks: 'Tea bags',
     stockLine: (stock: number) => `Stock ${stock}`,
     gardenRow: 'Garden Bot plants',
-    gardenNone: 'None',
+    gardenLowest: 'Lowest stock',
     gardenTip: 'The Garden Bot plants the chosen crop on empty plots.',
     decLabel: '−',
   },
@@ -544,7 +560,7 @@ export const copy = {
 
   payment: {
     heading: 'Payment',
-    teaOrder: (id: number) => `Tea order ${id}`,
+    teaName: 'Tea',
     packLine: (name: string, qty: number) => (qty > 1 ? `${name} × ${qty}` : name),
     total: 'Total',
     billHanded: 'Bill handed',
@@ -720,7 +736,24 @@ export const copy = {
     back: 'Back',
   },
 
-  tooltip: {
-    // Shared tooltip text if needed
+  prepChooser: {
+    heading: (kind: PrepKind) => `Choose an ingredient to ${kind === 'grind' ? 'grind' : kind === 'press' ? 'press' : 'chop'}`,
+    close: 'Close',
+  },
+
+  bootFailed: 'Tea Shop Simulator could not start. Turn on WebGL or try a newer browser.',
+
+  world3d: {
+    open: 'Open',
+    closed: 'Closed',
+    tea: 'Tea',
+    stock: 'Stock',
+    tap: 'Tap',
+    autoOrder: 'Auto\nOrder',
+    prep: 'Prep',
+    box: 'Box',
+    pay: 'Pay',
+    auto: 'Auto',
+    expansion: 'Shop Expansion',
   },
 };

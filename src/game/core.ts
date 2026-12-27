@@ -2478,5 +2478,29 @@ export class GameCore {
     return seatList(this.state, tentative).length;
   }
 
+  setAutoOrderSettings(
+    targets: Record<string, number>,
+    reserve: number,
+    gardenCrop: IngredientId | null,
+  ): ActionResult {
+    const next: Record<string, number> = {};
+    for (const [key, val] of Object.entries(targets)) {
+      if (typeof val !== 'number' || !Number.isFinite(val) || val < 0 || !Number.isInteger(val)) {
+        return fail('no_match');
+      }
+      next[key] = Math.min(999, val);
+    }
+    if (![0, 3000, 6000, 10000].includes(reserve)) return fail('no_match');
+    if (gardenCrop !== null) {
+      const ing = INGREDIENTS[gardenCrop];
+      if (!ing || ing.growNights === null || ing.unlock > this.level) return fail('no_seed');
+    }
+    this.state.autoOrder.targets = { ...this.state.autoOrder.targets, ...next };
+    this.state.autoOrder.reserve = reserve;
+    this.state.autoOrder.gardenCrop = gardenCrop;
+    this.emit('autoOrderSaved');
+    return ok;
+  }
+
   // __CORE_MORE__
 }

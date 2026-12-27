@@ -3,6 +3,7 @@ import type { GameCore } from '../game/core';
 import { BACK_TAP, DELIVERY_MAT, blockedKey, blockedCells, footprintSize, roomDims, shopWidth } from '../game/grid';
 import { ITEM_DEFS, PACK_IDS, SHOP_H } from '../game/config';
 import type { ItemType, RoomId } from '../game/types';
+import { copy } from '../ui/copy';
 import {
   buildBot,
   buildCustomer,
@@ -251,7 +252,15 @@ export class World {
     } else {
       this.exteriorGroup.visible = true;
     }
-    if (this.ghostGroup) this.ghostGroup.visible = planning && this.ghostKey !== '';
+    if (planning) {
+      if (this.planner.moveUid) {
+        const mv = this.itemVisuals.get(this.planner.moveUid);
+        if (mv) mv.group.visible = false;
+      }
+    } else {
+      for (const v of this.itemVisuals.values()) v.group.visible = true;
+    }
+    if (this.ghostGroup) this.ghostGroup.visible = planning && this.ghostKey !== '' && this.hoverCell !== null;
     if (this.ghostHighlight) this.ghostHighlight.visible = planning && this.planner.activeSelection && this.hoverCell !== null && this.ghostKey !== '';
     this.canvas.style.cursor = planning ? 'default' : 'default';
   }
@@ -634,7 +643,7 @@ export class World {
       tap.add(knobR);
       const label = new THREE.Mesh(
         new THREE.PlaneGeometry(0.42, 0.2),
-        new THREE.MeshBasicMaterial({ map: textTexture('Tap', { bg: '#f6ecd8', fg: '#2e2921', size: 64 }) }),
+        new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.tap, { bg: '#f6ecd8', fg: '#2e2921', size: 64 }) }),
       );
       label.position.set(0, 0.36, 0.365);
       tap.add(label);
@@ -655,7 +664,7 @@ export class World {
     signGroup.add(board);
     const face = new THREE.Mesh(
       new THREE.PlaneGeometry(0.78, 0.42),
-      new THREE.MeshBasicMaterial({ map: textTexture('Closed', { w: 384, h: 192, bg: '#f6ecd8', fg: '#3a3127', size: 84 }) }),
+      new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.closed, { w: 384, h: 192, bg: '#f6ecd8', fg: '#3a3127', size: 84 }) }),
     );
     face.position.z = -0.03;
     face.rotation.y = Math.PI;
@@ -941,8 +950,8 @@ export class World {
       if (this.signMesh) {
         const mat = this.signMesh.material as THREE.MeshBasicMaterial;
         mat.map = isOpen
-          ? textTexture('Open', { w: 384, h: 192, bg: '#2f6b5e', fg: '#fffaf0', size: 88 })
-          : textTexture('Closed', { w: 384, h: 192, bg: '#f6ecd8', fg: '#3a3127', size: 80 });
+          ? textTexture(copy.world3d.open, { w: 384, h: 192, bg: '#2f6b5e', fg: '#fffaf0', size: 88 })
+          : textTexture(copy.world3d.closed, { w: 384, h: 192, bg: '#f6ecd8', fg: '#3a3127', size: 80 });
         mat.needsUpdate = true;
       }
     }
@@ -1108,7 +1117,7 @@ export class World {
         g.add(tape);
         const label = new THREE.Mesh(
           new THREE.PlaneGeometry(0.22, 0.16),
-          new THREE.MeshBasicMaterial({ map: textTexture('Box', { bg: '#f8f0de', fg: '#5d4a32', size: 64 }) }),
+          new THREE.MeshBasicMaterial({ map: textTexture(copy.world3d.box, { bg: '#f8f0de', fg: '#5d4a32', size: 64 }) }),
         );
         label.position.set(0.1, 0.22, 0.255);
         g.add(label);
