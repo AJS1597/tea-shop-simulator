@@ -38,7 +38,7 @@ function scanText(label, text, { commit = false } = {}) {
     if (commit) {
       if (/^\s*co-authored-by\s*:/i.test(line)) failures.push(`${label}: co-author trailer found`);
       if (/\bgenerated\s+(with|by)\b/i.test(line)) failures.push(`${label}: generated-by line found`);
-      if (/\bai[- ](assisted|generated|attribution|tool)\b/i.test(line)) failures.push(`${label}: AI attribution phrase found`);
+      if (/\bai[- ](assisted|generated|attribution|tool)\b/i.test(line)) failures.push(`${label}: attribution phrase found`);
     }
   }
 }
