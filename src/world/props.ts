@@ -354,13 +354,14 @@ function buildCashier(g: THREE.Group, item: PlacedItem): void {
   rbox(r, 0.075, 0.13, 0.07, 0.015, CHAR, 0, 0.12, -0.08, P);
   const head = new THREE.Group();
   head.position.set(0, 0.255, -0.045);
-  head.rotation.x = -0.22;
+  head.rotation.x = 0.22;
   rbox(head, 0.39, 0.27, 0.055, 0.022, CHAR, 0, 0, 0, P);
-  rbox(head, 0.35, 0.23, 0.012, 0.014, '#15191b', 0, 0, 0.029, P);
+  rbox(head, 0.35, 0.23, 0.012, 0.014, '#15191b', 0, 0, -0.029, P);
   const tex = item.modules.autoCashier
     ? textTexture(copy.world3d.auto, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 })
     : textTexture(copy.world3d.pay, { bg: '#f6ecd8', fg: '#3a3127', size: 64 });
-  screenPlane(head, tex, 0.3, 0.18, 0, 0, 0.036);
+  // The register screen faces the cashier, not the customer queue.
+  screenPlane(head, tex, 0.3, 0.18, 0, 0, -0.036, 0, Math.PI);
   rbox(head, 0.41, 0.03, 0.062, 0.012, BRASS, 0, 0.145, 0, M);
   r.add(head);
   // Receipt printer.
@@ -377,9 +378,9 @@ function buildCashier(g: THREE.Group, item: PlacedItem): void {
   // Brass service bell.
   lathe(r, [[0.001, 0], [0.055, 0], [0.06, 0.01], [0.05, 0.045], [0.03, 0.06], [0.01, 0.067], [0.001, 0.067]], BRASS, 0.26, 0.097, 0.24, 18, M);
   sph(r, 0.015, BRASS, 0.26, 0.17, 0.24, 10, 8, M);
-  // Small stack of cups and pencil pot.
-  addCup(r, 0.31, 0.095, -0.18, { scale: 0.6, saucer: false });
-  const cup2 = cyl(r, 0.022, 0.018, 0.045, PORCELAIN, 0.31, 0.145, -0.18, 12, C);
+  // Small cup and pencil pot, set safely back from the counter edge.
+  addCup(r, 0.26, 0.095, -0.17, { scale: 0.55, saucer: false });
+  const cup2 = cyl(r, 0.022, 0.018, 0.045, PORCELAIN, 0.26, 0.14, -0.17, 12, C);
   void cup2;
   g.add(r);
 

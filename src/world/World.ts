@@ -229,7 +229,7 @@ export class World {
     setMaterialAnisotropy(renderer.capabilities.getMaxAnisotropy());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.86;
+    this.renderer.toneMappingExposure = 0.94;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // The scene is mostly static; refresh the sun shadow every second frame instead of every frame.
@@ -242,7 +242,7 @@ export class World {
     this.scene.background = this.hdri.background;
     this.scene.backgroundIntensity = 0.9;
     this.scene.environment = this.hdri.envMap;
-    this.scene.environmentIntensity = 0.34;
+    this.scene.environmentIntensity = 0.28;
     this.scene.fog = new THREE.FogExp2(0xcfd6c8, 0.0052);
 
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.05, 80);
@@ -253,9 +253,9 @@ export class World {
     this.plannerCam.lookAt(this.camCenter.x, 0, this.camCenter.z);
     this.plannerCam.up.set(0, 0, -1);
 
-    const hemi = new THREE.HemisphereLight(0xfff1dc, 0xa49682, 0.2);
+    const hemi = new THREE.HemisphereLight(0xfff0d8, 0x8f8270, 0.14);
     this.scene.add(hemi);
-    const dir = new THREE.DirectionalLight(0xffe8c8, 1.85);
+    const dir = new THREE.DirectionalLight(0xffe3ba, 2.55);
     dir.position.set(-9, 14, 12);
     dir.castShadow = true;
     dir.shadow.mapSize.set(1024, 1024);
@@ -272,11 +272,11 @@ export class World {
     this.scene.add(dir.target);
     this.scene.add(dir);
     this.keyLight = dir;
-    const fill = new THREE.DirectionalLight(0xcfe2ef, 0.1);
+    const fill = new THREE.DirectionalLight(0xcfe2ef, 0.08);
     fill.position.set(7, 5, -9);
     this.scene.add(fill);
     this.fillLight = fill;
-    const shopLamp = new THREE.SpotLight(0xffdfbe, 24, 11, 1.24, 0.5, 2);
+    const shopLamp = new THREE.SpotLight(0xffdfbe, 16, 11, 1.24, 0.5, 2);
     shopLamp.position.set(-0.2, 2.64, -0.3);
     shopLamp.target.position.set(-0.2, 0, -0.3);
     shopLamp.castShadow = false;
@@ -289,12 +289,12 @@ export class World {
     this.scene.add(shopLamp.target);
     this.scene.add(shopLamp);
     this.shopLamp = shopLamp;
-    const backGlow = new THREE.PointLight(0xffe4cc, 2.0, 7, 2);
+    const backGlow = new THREE.PointLight(0xffe4cc, 1.4, 7, 2);
     backGlow.position.set(0.5, 2.05, -5);
     this.scene.add(backGlow);
     this.backGlow = backGlow;
     // Soft warm bounce fill so the cream walls and ceiling stay cozy without flattening the sun shadows.
-    const bounce = new THREE.PointLight(0xffd6ad, 2.2, 9, 2);
+    const bounce = new THREE.PointLight(0xffd6ad, 1.1, 9, 2);
     bounce.position.set(0, 1.7, 0.8);
     this.scene.add(bounce);
     this.bounceLight = bounce;
@@ -362,11 +362,11 @@ export class World {
     const title = this.mode === 'title';
     if (this.shopLamp) {
       // The planner hides the ceiling, so soften the indoor lamp to avoid a hot spot on the floor.
-      this.shopLamp.intensity = planning ? 7 : title ? 16 : 24;
-      this.backGlow.intensity = planning ? 0.8 : 2.0;
-      this.bounceLight.intensity = planning ? 0.7 : title ? 1.3 : 2.2;
-      this.keyLight.intensity = planning ? 1.6 : 1.85;
-      this.fillLight.intensity = planning ? 0.06 : 0.1;
+      this.shopLamp.intensity = planning ? 5 : title ? 11 : 16;
+      this.backGlow.intensity = planning ? 0.6 : 1.4;
+      this.bounceLight.intensity = planning ? 0.5 : title ? 0.9 : 1.1;
+      this.keyLight.intensity = planning ? 1.9 : title ? 2.3 : 2.55;
+      this.fillLight.intensity = planning ? 0.06 : 0.08;
     }
     if (this.wallsRoot) {
       this.wallsRoot.scale.y = planning ? 0.34 : title ? 0.62 : 1;
@@ -863,6 +863,78 @@ export class World {
       this.addContactShadow(g, lx, 0.007, lz, 0.14, 0.14);
     }
 
+    // --- Opposite pavement and a row of townhouses across the street ---
+    const farWalk = new THREE.Mesh(new THREE.PlaneGeometry(36, 1.7), sidewalkMaterial());
+    farWalk.rotation.x = -Math.PI / 2;
+    farWalk.position.set(0, -0.02, 10.75);
+    farWalk.receiveShadow = true;
+    g.add(farWalk);
+    rbox(g, 36, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 9.88, CONCP);
+    rbox(g, 36, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 11.62, CONCP);
+
+    const townhouse = (hx: number, w: number, h: number, d: number, wallCol: string, roofCol: string, doorCol: string, awnCol: string) => {
+      const hz = 14.35;
+      const fz = hz - d / 2 - 0.02;
+      rbox(g, w, h, d, 0.05, wallCol, hx, h / 2, hz, PAINP);
+      rbox(g, w + 0.14, 0.34, d + 0.14, 0.03, '#b9af9b', hx, 0.17, hz, CONCP);
+      rbox(g, w + 0.22, 0.09, d + 0.22, 0.03, '#f3ead7', hx, h + 0.015, hz, PAINP);
+      // Pyramidal roof.
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4), pbrMaterial(roofCol, { surface: 'paint' }));
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set((w / 2 + 0.34) / 0.7071, 1.3, (d / 2 + 0.34) / 0.7071);
+      roof.position.set(hx, h + 0.66, hz);
+      g.add(roof);
+      // Chimney.
+      rbox(g, 0.4, 1.2, 0.4, 0.03, '#b06a52', hx + w * 0.22, h + 0.52, hz + d * 0.08, PAINP);
+      rbox(g, 0.48, 0.09, 0.48, 0.03, '#8f5542', hx + w * 0.22, h + 1.13, hz + d * 0.08, PAINP);
+      // Front door with frame and step.
+      const dx = hx - w * 0.21;
+      rbox(g, 0.62, 1.2, 0.08, 0.02, doorCol, dx, 0.62, fz, WOODP);
+      rbox(g, 0.78, 0.09, 0.11, 0.02, '#f3ead7', dx, 1.29, fz, PAINP);
+      rbox(g, 0.78, 0.09, 0.11, 0.02, '#f3ead7', dx, 0.04, fz - 0.22, CONCP);
+      sph(g, 0.035, '#c9a35a', dx + 0.19, 0.66, fz - 0.055, 8, 6, METP);
+      // Shop window with mullions and a flower box.
+      const wx = hx + w * 0.22;
+      rbox(g, 1.02, 0.94, 0.06, 0.02, '#f3ead7', wx, 1.36, fz, PAINP);
+      rbox(g, 0.86, 0.78, 0.03, 0.01, '#6b8d95', wx, 1.36, fz - 0.035, PAINP);
+      rbox(g, 0.045, 0.78, 0.025, 0.008, '#f3ead7', wx, 1.36, fz - 0.055, PAINP);
+      rbox(g, 0.86, 0.045, 0.025, 0.008, '#f3ead7', wx, 1.36, fz - 0.055, PAINP);
+      rbox(g, 0.94, 0.13, 0.17, 0.03, '#7a5335', wx, 0.84, fz - 0.09, WOODP);
+      for (let i = 0; i < 4; i++) sph(g, 0.075, i % 2 ? '#739c64' : '#e8c14c', wx - 0.33 + i * 0.22, 0.94, fz - 0.09, 8, 6, FOLP);
+      rbox(g, 1.12, 0.035, 0.44, 0.012, awnCol, wx, 1.93, fz - 0.14, { ...FABP, rx: 0.38 });
+      // Upper floor windows.
+      for (const ux of [hx - w * 0.24, hx + w * 0.24]) {
+        rbox(g, 0.62, 0.74, 0.06, 0.02, '#f3ead7', ux, h - 1.05, fz, PAINP);
+        rbox(g, 0.48, 0.6, 0.03, 0.01, '#6b8d95', ux, h - 1.05, fz - 0.035, PAINP);
+        rbox(g, 0.04, 0.6, 0.025, 0.008, '#f3ead7', ux, h - 1.05, fz - 0.055, PAINP);
+        rbox(g, 0.48, 0.04, 0.025, 0.008, '#f3ead7', ux, h - 1.05, fz - 0.055, PAINP);
+      }
+    };
+    townhouse(-12.4, 3.4, 4.7, 3.2, '#e3cfae', '#a85f47', '#2f6b63', '#3e7d78');
+    townhouse(-8.9, 3.2, 5.4, 3.0, '#a9c0ad', '#6b4a3a', '#8a653f', '#d98a5f');
+    townhouse(-5.3, 3.6, 4.4, 3.2, '#d7b28e', '#546a73', '#3e8279', '#8a653f');
+    townhouse(-1.7, 3.4, 5.0, 3.0, '#c9d4d8', '#8a5a44', '#7a5335', '#3e7d78');
+    townhouse(1.9, 3.5, 4.5, 3.2, '#e8d7b5', '#a85f47', '#2f6b63', '#d98a5f');
+    townhouse(5.5, 3.2, 5.2, 3.0, '#d9a58a', '#6b4a3a', '#546a73', '#3e7d78');
+    townhouse(9.1, 3.5, 4.7, 3.2, '#b7c7b3', '#5a6a70', '#8a653f', '#8a653f');
+    townhouse(12.7, 3.3, 5.0, 3.0, '#e3c9a2', '#a85f47', '#2f6b63', '#d98a5f');
+
+    // --- Striped canvas awning over the shop window and door ---
+    {
+      const x0 = -3.56;
+      const x1 = 0.16;
+      const strips = 13;
+      const sw = (x1 - x0) / strips;
+      for (let i = 0; i < strips; i++) {
+        const sx = x0 + sw * (i + 0.5);
+        const col = i % 2 === 0 ? '#3a7a70' : '#f1e5cb';
+        rbox(g, sw + 0.004, 0.03, 0.88, 0.012, col, sx, 2.55, 3.555, { ...FABP, rx: 0.318 });
+        rbox(g, sw + 0.004, 0.16, 0.028, 0.01, col, sx, 2.34, 3.96, FABP);
+      }
+      rbox(g, x1 - x0 + 0.04, 0.045, 0.05, 0.015, '#8a653f', (x0 + x1) / 2, 2.69, 3.17, WOODP);
+      rbox(g, x1 - x0 + 0.04, 0.04, 0.05, 0.015, '#8a653f', (x0 + x1) / 2, 2.415, 3.965, WOODP);
+    }
+
     markShadows(g);
     bakeStatic(g);
   }
@@ -1068,8 +1140,8 @@ export class World {
   private dressRoom(walls: THREE.Group, ceilings: THREE.Group, W: number, backOwned: boolean): void {
     const xE = -4 + W;
     const dress = new THREE.Group();
-    const wains = pbrMaterial('#e2d0ae', { surface: 'paint' });
-    const groove = pbrMaterial('#c8b38e', { surface: 'paint' });
+    const wains = pbrMaterial('#7d9d8e', { surface: 'paint' });
+    const groove = pbrMaterial('#688a7b', { surface: 'paint' });
     const rail = pbrMaterial('#a9713f', { surface: 'wood' });
     const dark = pbrMaterial('#7a5335', { surface: 'wood' });
     const fabricCream = pbrMaterial('#e8d7b5', { surface: 'fabric' });
@@ -1128,25 +1200,19 @@ export class World {
 
     // Window sill, curtain rod and linen curtains with teal tiebacks.
     rbox(dress, 1.95, 0.065, 0.22, 0.02, rail, -2.475, 0.955, 2.915, WOODP);
-    rbox(dress, 1.75, 0.05, 0.26, 0.018, 0xb9824f, -2.475, 2.46, 2.94, { surface: 'wood' });
-    const rod = kcyl(dress, 0.022, 0.022, 2.02, '#c9a35a', -2.475, 2.46, 2.94, 16, { surface: 'metal', rz: Math.PI / 2 });
+    rbox(dress, 1.86, 0.05, 0.26, 0.018, 0xb9824f, -2.475, 2.46, 2.94, { surface: 'wood' });
+    const rod = kcyl(dress, 0.022, 0.022, 1.9, '#c9a35a', -2.475, 2.46, 2.94, 16, { surface: 'metal', rz: Math.PI / 2 });
     void rod;
-    for (const fx of [-3.47, -1.48]) {
-      sph(dress, 0.04, '#c9a35a', fx, 2.46, 2.94, 14, 10, { surface: 'metal' });
-    }
-    // Curtain rod finials.
-    for (const fx of [-3.5, -1.45]) sph(dress, 0.045, '#c9a35a', fx, 2.46, 2.94, 14, 10, { surface: 'metal' });
-    for (const [cx, side] of [
-      [-3.44, -1],
-      [-1.51, 1],
-    ] as [number, number][]) {
+    // Curtain rod finials at both ends of the rod.
+    for (const fx of [-3.44, -1.51]) sph(dress, 0.045, '#c9a35a', fx, 2.46, 2.94, 14, 10, { surface: 'metal' });
+    for (const cx of [-3.2, -1.75]) {
+      // Curtain stacks sit on the glass at each side of the window.
       for (let i = 0; i < 4; i++) {
         const ox = cx + (i - 1.5) * 0.06;
         rbox(dress, 0.075, 1.42, 0.055 + (i % 2) * 0.028, 0.035, fabricCream, ox, 1.71, 2.95 - (i % 2) * 0.022, FABP);
+        ring(dress, 0.03, 0.008, '#c9a35a', ox, 2.46, 2.93, { surface: 'metal' }, 5, 12).rotation.y = Math.PI / 2;
       }
-      rbox(dress, 0.31, 0.055, 0.085, 0.022, fabricTeal, cx, 1.36, 2.9, FABP);
-      for (let i = 0; i < 8; i++) ring(dress, 0.03, 0.008, '#c9a35a', cx + (i - 3.5) * 0.06, 2.46, 2.93, { surface: 'metal' }, 5, 12).rotation.y = Math.PI / 2;
-      void side;
+      rbox(dress, 0.27, 0.055, 0.09, 0.022, fabricTeal, cx, 1.36, 2.9, FABP);
     }
 
     // Framed menu and prints on the walls.
@@ -1269,6 +1335,97 @@ export class World {
       dress.add(clock);
     }
 
+    // Wall shelf with canisters and a little plant above the seating side.
+    {
+      const sx = xE - 0.16;
+      const sz = 2.02;
+      rbox(dress, 0.24, 0.045, 1.15, 0.015, rail, sx, 1.82, sz, WOODP);
+      for (const bz of [-0.42, 0.42]) rbox(dress, 0.16, 0.15, 0.04, 0.012, dark, xE - 0.11, 1.72, sz + bz, WOODP);
+      const jarCols = ['#c97b56', '#e8c22e', '#3e8279', '#e8d8b6'];
+      for (let i = 0; i < 4; i++) {
+        const jz = sz - 0.36 + i * 0.17;
+        lathe(dress, [[0.001, 0], [0.05, 0], [0.056, 0.03], [0.054, 0.14], [0.042, 0.16], [0.036, 0.17], [0.001, 0.17]], jarCols[i]!, sx, 1.843, jz, 16, { surface: 'ceramic' });
+        kcyl(dress, 0.052, 0.052, 0.02, '#c9a35a', sx, 2.02, jz, 14, { surface: 'metal' });
+        sph(dress, 0.016, '#c9a35a', sx, 2.036, jz, 8, 6, { surface: 'metal' });
+      }
+      const pz = sz + 0.4;
+      lathe(dress, [[0.001, 0], [0.05, 0], [0.06, 0.02], [0.065, 0.1], [0.058, 0.12], [0.001, 0.11]], '#b56d4a', sx, 1.843, pz, 16, { surface: 'ceramic' });
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        leaf(dress, 0.2, 0.085, k % 2 ? '#5f8a58' : '#739c64', sx - 0.02, 1.96, pz + Math.sin(a) * 0.025, a, 1.1 + (k % 2) * 0.5, 0.2, { surface: 'foliage' });
+      }
+    }
+
+    // Woven rug under the seating cluster.
+    {
+      const rugTex = canvasTexture('rug:seating', 512, 448, (ctx, w, h) => {
+        ctx.fillStyle = '#a85f47';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#e9d9b8';
+        ctx.fillRect(14, 14, w - 28, h - 28);
+        ctx.fillStyle = '#b36a50';
+        ctx.fillRect(34, 34, w - 68, h - 68);
+        ctx.strokeStyle = '#2e6b63';
+        ctx.lineWidth = 7;
+        ctx.strokeRect(46, 46, w - 92, h - 92);
+        // Diamond lattice in the field.
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(56, 56, w - 112, h - 112);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(240,228,201,0.42)';
+        ctx.lineWidth = 2.5;
+        for (let i = -h; i < w + h; i += 46) {
+          ctx.beginPath();
+          ctx.moveTo(i, 0);
+          ctx.lineTo(i + h, h);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(i + h, 0);
+          ctx.lineTo(i, h);
+          ctx.stroke();
+        }
+        ctx.restore();
+        // Central medallion.
+        for (const [r, col] of [[78, '#2e6b63'], [60, '#e9d9b8'], [42, '#c9825f'], [20, '#2e6b63']] as [number, string][]) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#e9d9b8';
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.ellipse(w / 2 + Math.cos(a) * 54, h / 2 + Math.sin(a) * 54, 14, 8, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Corner fans.
+        for (const [cx, cy] of [[74, 74], [w - 74, 74], [74, h - 74], [w - 74, h - 74]] as [number, number][]) {
+          ctx.strokeStyle = '#2e6b63';
+          ctx.lineWidth = 5;
+          for (let r = 14; r <= 34; r += 10) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        for (let i = 0; i < 120; i++) {
+          const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+          const y = (Math.sin(i * 78.233) * 12543.123) % 1;
+          ctx.fillStyle = `rgba(60, 40, 25, ${0.02 + (i % 3) * 0.01})`;
+          ctx.fillRect(Math.abs(x) * w, Math.abs(y) * h, 3, 1);
+        }
+      });
+      const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.55), paperMaterial(rugTex));
+      rug.rotation.x = -Math.PI / 2;
+      rug.position.set(2.45, 0.012, 0.55);
+      rug.receiveShadow = true;
+      rug.castShadow = false;
+      rug.userData.noShadow = true;
+      dress.add(rug);
+    }
+
     markShadows(dress);
     bakeStatic(dress);
     walls.add(dress);
@@ -1319,7 +1476,7 @@ export class World {
     const W = shopWidth(st);
     const expanded = st.upgrades.shopExpansion;
     const backOwned = st.upgrades.backroomDeed;
-    const wallMat = pbrMaterial(0xefe2c6, { surface: 'plaster' });
+    const wallMat = pbrMaterial(0xecdcba, { surface: 'plaster' });
     const trimMat = pbrMaterial(0x9a8a6f, { surface: 'wood' });
     const woodMat = pbrMaterial(0xb77c45, { surface: 'wood' });
 
@@ -1436,7 +1593,7 @@ export class World {
     // Ceiling
     const shopCeil = new THREE.Mesh(
       new THREE.PlaneGeometry(W, SHOP_H),
-      pbrMaterial(0xf4ede0, { surface: 'plaster', envMapIntensity: 0.5 }),
+              pbrMaterial(0xf0e4cf, { surface: 'plaster', envMapIntensity: 0.5 }),
     );
     shopCeil.rotation.x = Math.PI / 2;
     shopCeil.position.set(-4 + W / 2, SHOP_WALL_H - 0.02, 0);
@@ -1593,12 +1750,13 @@ export class World {
     face.userData.noShadow = true;
     this.signMesh = face;
     signGroup.add(face);
-    // little chain/pole above
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 8), pbrMaterial(0x4d5c63, { surface: 'metal' }));
-    rod.position.set(0, 0.4, 0);
+    // Ceiling hanger rod above the sign.
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.46, 8), pbrMaterial(0x4d5c63, { surface: 'metal' }));
+    rod.position.set(0, 0.45, 0);
     rod.castShadow = true;
     signGroup.add(rod);
-    signGroup.position.set(-1.25, 2.08, 2.94);
+    // Hangs on the wall right of the entry door, clear of the window curtains.
+    signGroup.position.set(0.62, 2.08, 2.94);
     this.signPivot = signGroup;
     this.roomGroup.add(signGroup);
     this.signOpen = null;
@@ -1945,8 +2103,9 @@ export class World {
 
   private billTexture(bill: number): THREE.Texture {
     const label = copy.payment.key(bill);
+    const words = bill >= 2000 ? 'TWENTY DOLLARS' : bill >= 1000 ? 'TEN DOLLARS' : 'FIVE DOLLARS';
     return canvasTexture(`pay-bill:${bill}`, 512, 256, (ctx, w, h) => {
-      const base = bill >= 2000 ? '#7fa57b' : bill >= 1000 ? '#86a4b0' : '#a6ad7e';
+      const base = bill >= 2000 ? '#86ab80' : bill >= 1000 ? '#8aa7b4' : '#adb384';
       const deep = bill >= 2000 ? '#4c7252' : bill >= 1000 ? '#4f6c78' : '#687348';
       ctx.fillStyle = base;
       ctx.fillRect(0, 0, w, h);
@@ -1956,19 +2115,8 @@ export class World {
       ctx.strokeStyle = '#f0e4c2';
       ctx.lineWidth = 4;
       ctx.strokeRect(28, 28, w - 56, h - 56);
-      // Corner medallions and wavy security lines.
-      for (const [cx, cy] of [[70, 70], [w - 70, 70], [70, h - 70], [w - 70, h - 70]] as [number, number][]) {
-        ctx.fillStyle = '#f0e4c2';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 28, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = deep;
-        ctx.font = "700 28px Georgia, 'Times New Roman', serif";
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, cx, cy + 2);
-      }
-      ctx.strokeStyle = 'rgba(240,228,194,0.28)';
+      // Wavy security lines.
+      ctx.strokeStyle = 'rgba(240,228,194,0.3)';
       ctx.lineWidth = 3;
       for (let i = 0; i < 5; i++) {
         ctx.beginPath();
@@ -1976,56 +2124,151 @@ export class World {
         ctx.bezierCurveTo(110 + i * 30, 100, 400 - i * 24, 150, 150 + i * 20, 216);
         ctx.stroke();
       }
+      // Corner medallions.
+      for (const [cx, cy] of [[70, 70], [w - 70, 70], [70, h - 70], [w - 70, h - 70]] as [number, number][]) {
+        ctx.fillStyle = '#f0e4c2';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = deep;
+        ctx.font = "700 24px Georgia, 'Times New Roman', serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, cx, cy + 2);
+      }
+      // Bank name across the top.
+      ctx.fillStyle = deep;
+      ctx.font = "700 22px Georgia, 'Times New Roman', serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('HARBOR BANK', w / 2, 50);
+      // Central vignette with the denomination.
       ctx.fillStyle = '#f6efd9';
       ctx.beginPath();
-      ctx.ellipse(w / 2, h / 2, 112, 74, 0, 0, Math.PI * 2);
+      ctx.ellipse(w / 2, h / 2, 106, 66, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = deep;
       ctx.lineWidth = 6;
       ctx.stroke();
       ctx.fillStyle = deep;
-      ctx.font = "700 88px Georgia, 'Times New Roman', serif";
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, w / 2, h / 2 - 6);
-      ctx.fillStyle = '#40554a';
-      ctx.font = "700 20px Arial, sans-serif";
-      ctx.fillText('TEA SHOP', w / 2, h / 2 + 48);
+      ctx.font = "700 78px Georgia, 'Times New Roman', serif";
+      ctx.fillText(label, w / 2, h / 2 - 4);
+      // Denomination words and serial number along the bottom.
+      ctx.fillStyle = deep;
+      ctx.font = "700 21px Arial, sans-serif";
+      ctx.fillText(words, w / 2, h - 48);
+      ctx.fillStyle = 'rgba(64,85,74,0.75)';
+      ctx.font = "600 12px Arial, sans-serif";
+      ctx.fillText(`HB ${String(bill).padStart(4, '0')} 4182`, w / 2, h - 30);
     });
   }
 
   private cardFaceTexture(): THREE.Texture {
-    return canvasTexture('pay-card-face', 384, 240, (ctx, w, h) => {
-      ctx.fillStyle = '#214744';
+    return canvasTexture('pay-card-face', 480, 300, (ctx, w, h) => {
+      const roundRect = (x: number, y: number, rw: number, rh: number, r: number) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + rw - r, y);
+        ctx.quadraticCurveTo(x + rw, y, x + rw, y + r);
+        ctx.lineTo(x + rw, y + rh - r);
+        ctx.quadraticCurveTo(x + rw, y + rh, x + rw - r, y + rh);
+        ctx.lineTo(x + r, y + rh);
+        ctx.quadraticCurveTo(x, y + rh, x, y + rh - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      };
+      // Deep blue card stock with a soft diagonal sheen.
+      const gr = ctx.createLinearGradient(0, 0, w, h);
+      gr.addColorStop(0, '#16233f');
+      gr.addColorStop(0.52, '#223a63');
+      gr.addColorStop(1, '#101b33');
+      ctx.fillStyle = gr;
       ctx.fillRect(0, 0, w, h);
-      // Soft diagonal sheen bands.
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillStyle = 'rgba(255,255,255,0.055)';
       ctx.beginPath();
-      ctx.moveTo(0, 150);
+      ctx.moveTo(0, 190);
       ctx.lineTo(w, 40);
-      ctx.lineTo(w, 92);
-      ctx.lineTo(0, 206);
+      ctx.lineTo(w, 110);
+      ctx.lineTo(0, 260);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#dcb669';
-      ctx.fillRect(34, 42, 56, 44);
-      ctx.fillStyle = '#b89146';
-      ctx.fillRect(34, 58, 56, 5);
-      ctx.fillRect(58, 42, 5, 44);
+      ctx.fillStyle = 'rgba(120,180,255,0.06)';
+      ctx.beginPath();
+      ctx.moveTo(0, 250);
+      ctx.lineTo(w, 100);
+      ctx.lineTo(w, 140);
+      ctx.lineTo(0, 290);
+      ctx.closePath();
+      ctx.fill();
+      // Bank name and card type.
       ctx.fillStyle = '#f3ead6';
-      ctx.font = "700 34px Georgia, 'Times New Roman', serif";
+      ctx.font = "700 30px Georgia, 'Times New Roman', serif";
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('TEA SHOP', 110, 66);
-      ctx.fillStyle = '#bfe1d5';
-      ctx.font = "600 24px Arial, sans-serif";
-      ctx.fillText('••••  ••••  ••••  4182', 34, 148);
-      ctx.fillStyle = '#8fb8ab';
-      ctx.font = "600 18px Arial, sans-serif";
-      ctx.fillText('CUSTOMER CARD', 34, 192);
-      ctx.strokeStyle = '#c9a45c';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.fillText('HARBOR BANK', 40, 50);
+      ctx.fillStyle = '#a9c4e8';
+      ctx.font = "700 18px Arial, sans-serif";
+      ctx.textAlign = 'right';
+      ctx.fillText('CREDIT', w - 40, 50);
+      // EMV chip.
+      ctx.fillStyle = '#d9b25e';
+      roundRect(40, 88, 62, 46, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#a9843a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(40, 111);
+      ctx.lineTo(102, 111);
+      ctx.moveTo(66, 88);
+      ctx.lineTo(66, 134);
+      ctx.moveTo(82, 88);
+      ctx.lineTo(82, 134);
+      ctx.stroke();
+      // Contactless symbol.
+      ctx.strokeStyle = '#cfe0f7';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      for (let i = 1; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.arc(122, 111, i * 12, -0.62, 0.62);
+        ctx.stroke();
+      }
+      // Card number.
+      ctx.fillStyle = '#e8eef8';
+      ctx.font = "600 30px 'Courier New', monospace";
+      ctx.textAlign = 'left';
+      ctx.fillText('4821  5590  0731  4182', 40, 188);
+      // Expiry and card holder.
+      ctx.fillStyle = '#93a9c7';
+      ctx.font = "600 13px Arial, sans-serif";
+      ctx.fillText('VALID THRU', 40, 236);
+      ctx.fillText('CARD HOLDER', 200, 236);
+      ctx.fillStyle = '#e8eef8';
+      ctx.font = "700 22px Arial, sans-serif";
+      ctx.fillText('09/29', 40, 260);
+      ctx.fillText('A. MORGAN', 200, 260);
+      // Payment network mark: two overlapping circles and a name.
+      ctx.fillStyle = 'rgba(224,90,78,0.92)';
+      ctx.beginPath();
+      ctx.arc(394, 250, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(240,184,74,0.92)';
+      ctx.beginPath();
+      ctx.arc(422, 250, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#dbe6f5';
+      ctx.font = "700 16px Arial, sans-serif";
+      ctx.textAlign = 'center';
+      ctx.fillText('NOVA', 408, 286);
+      // Small hologram tile and a thin gold edge.
+      ctx.fillStyle = 'rgba(200,220,245,0.55)';
+      roundRect(w - 84, 150, 42, 30, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(201,164,92,0.85)';
+      ctx.lineWidth = 4;
+      roundRect(6, 6, w - 12, h - 12, 18);
+      ctx.stroke();
     });
   }
 
@@ -2058,7 +2301,9 @@ export class World {
     const mat = screenMaterial(tex);
     const m = new THREE.Mesh(this.payPlane(0.348, 0.228), mat);
     m.name = 'reg-screen';
-    m.position.set(0, 0, 0.0395);
+    // Mounted on the cashier-facing side of the register head.
+    m.position.set(0, 0, -0.0395);
+    m.rotation.y = Math.PI;
     m.castShadow = false;
     m.receiveShadow = false;
     m.userData.noShadow = true;
@@ -2135,9 +2380,9 @@ export class World {
       let screen = vis.group.getObjectByName('reg-screen') as THREE.Mesh | undefined;
       if (!screen) {
         const head = new THREE.Group();
-        // Same mounting as the register head inside the Cashier model.
+        // Same mounting as the register head inside the Cashier model, facing the cashier.
         head.position.set(0.1, 0.96 + 0.255, -0.04 - 0.045);
-        head.rotation.x = -0.22;
+        head.rotation.x = 0.22;
         screen = this.buildRegisterScreen();
         head.add(screen);
         vis.group.add(head);
@@ -2273,59 +2518,73 @@ export class World {
   private heldBillPivot(root: THREE.Group, bill: number): void {
     const pivot = new THREE.Group();
     pivot.name = 'held-pivot';
-    pivot.position.set(0, 1.07, 0.76);
+    // Held clear of the register and printer so the cashier can see and click it.
+    pivot.position.set(-0.34, 1.2, 0.4);
     root.add(pivot);
     pivot.add(this.payGlowSprite());
     const g = new THREE.Group();
     g.userData.hit = { type: 'pay-cash' } as WorldHit;
     pivot.add(g);
-    rbox(g, 0.274, 0.14, 0.008, 0.006, '#4f7252', 0, 0, 0, { surface: 'paint', cast: false, receive: false });
-    const face = this.payLabelPlane(g, 0.262, 0.128, this.billTexture(bill), 0, 0, 0.006);
+    rbox(g, 0.31, 0.16, 0.008, 0.006, '#4f7252', 0, 0, 0, { surface: 'paint', cast: false, receive: false });
+    const face = this.payLabelPlane(g, 0.298, 0.148, this.billTexture(bill), 0, 0, 0.006);
     face.material = screenMaterial(this.billTexture(bill));
   }
 
   private heldCardPivot(root: THREE.Group): void {
     const pivot = new THREE.Group();
     pivot.name = 'held-pivot';
-    pivot.position.set(0, 1.07, 0.76);
+    // Held clear of the register and printer so the cashier can see and click it.
+    pivot.position.set(-0.34, 1.2, 0.4);
     root.add(pivot);
     pivot.add(this.payGlowSprite());
     const g = new THREE.Group();
     g.userData.hit = { type: 'pay-card' } as WorldHit;
     pivot.add(g);
-    rbox(g, 0.216, 0.136, 0.012, 0.012, '#1b3b39', 0, 0, 0, { surface: 'ceramic', cast: false, receive: false });
-    const face = this.payLabelPlane(g, 0.204, 0.124, this.cardFaceTexture(), 0, 0, 0.009);
+    rbox(g, 0.24, 0.15, 0.012, 0.012, '#16233f', 0, 0, 0, { surface: 'ceramic', cast: false, receive: false });
+    const face = this.payLabelPlane(g, 0.228, 0.142, this.cardFaceTexture(), 0, 0, 0.009);
     face.material = screenMaterial(this.cardFaceTexture());
   }
 
   private buildCashDrawer(root: THREE.Group, p: PaymentRuntime, tray: number[]): void {
     const wood: Place = { surface: 'wood' };
-    // Slid-out drawer under the counter lip.
-    rbox(root, 0.66, 0.055, 0.29, 0.018, '#3b2c23', 0, 0.685, 0.45, wood);
-    rbox(root, 0.6, 0.012, 0.23, 0.006, '#2e4c40', 0, 0.718, 0.455, { surface: 'fabric', cast: false });
-    rbox(root, 0.012, 0.02, 0.23, 0.004, '#2b211a', -0.1, 0.727, 0.455, wood);
-    rbox(root, 0.012, 0.02, 0.23, 0.004, '#2b211a', 0.1, 0.727, 0.455, wood);
-    rbox(root, 0.58, 0.02, 0.012, 0.004, '#2b211a', 0, 0.727, 0.459, wood);
-    rbox(root, 0.72, 0.19, 0.04, 0.014, '#f0e3cb', 0, 0.665, 0.6, { surface: 'paint' });
-    rbox(root, 0.16, 0.024, 0.022, 0.008, '#c9a45c', 0, 0.665, 0.625, { surface: 'metal' });
-    rbox(root, 0.72, 0.03, 0.06, 0.012, '#c89f62', 0, 0.765, 0.6, wood);
-    rbox(root, 0.03, 0.11, 0.28, 0.008, '#3b2c23', -0.335, 0.7, 0.45, wood);
-    rbox(root, 0.03, 0.11, 0.28, 0.008, '#3b2c23', 0.335, 0.7, 0.45, wood);
+    // Slid-out drawer under the counter lip, opening toward the cashier (-Z).
+    rbox(root, 0.66, 0.055, 0.29, 0.018, '#3b2c23', 0, 0.685, -0.45, wood);
+    rbox(root, 0.6, 0.012, 0.23, 0.006, '#2e4c40', 0, 0.718, -0.455, { surface: 'fabric', cast: false });
+    rbox(root, 0.012, 0.02, 0.23, 0.004, '#2b211a', -0.1, 0.727, -0.455, wood);
+    rbox(root, 0.012, 0.02, 0.23, 0.004, '#2b211a', 0.1, 0.727, -0.455, wood);
+    rbox(root, 0.58, 0.02, 0.012, 0.004, '#2b211a', 0, 0.727, -0.459, wood);
+    rbox(root, 0.72, 0.19, 0.04, 0.014, '#f0e3cb', 0, 0.665, -0.6, { surface: 'paint' });
+    rbox(root, 0.16, 0.024, 0.022, 0.008, '#c9a45c', 0, 0.665, -0.625, { surface: 'metal' });
+    rbox(root, 0.72, 0.03, 0.06, 0.012, '#c89f62', 0, 0.765, -0.6, wood);
+    rbox(root, 0.03, 0.11, 0.28, 0.008, '#3b2c23', -0.335, 0.7, -0.45, wood);
+    rbox(root, 0.03, 0.11, 0.28, 0.008, '#3b2c23', 0.335, 0.7, -0.45, wood);
 
     const slots: [number, number, number, number, string, string][] = [
-      [1, -0.2, 0.415, 0.018, '#8f5a3a', '#c98a5f'],
-      [5, 0, 0.415, 0.022, '#8e989c', '#c2cbcd'],
-      [10, 0.2, 0.415, 0.019, '#9ba5a8', '#d3dbdc'],
-      [25, -0.2, 0.505, 0.024, '#a2acaf', '#dde4e4'],
-      [100, 0, 0.505, 0.028, '#b58c3c', '#e2c070'],
-      [500, 0.2, 0.505, 0.04, '#7fa57b', '#d7e5c9'],
+      [1, -0.2, -0.405, 0.018, '#8f5a3a', '#c98a5f'],
+      [5, 0, -0.405, 0.022, '#8e989c', '#c2cbcd'],
+      [10, 0.2, -0.405, 0.019, '#9ba5a8', '#d3dbdc'],
+      [25, -0.2, -0.515, 0.024, '#a2acaf', '#dde4e4'],
+      [100, 0, -0.515, 0.028, '#b58c3c', '#e2c070'],
+      [500, 0.2, -0.515, 0.04, '#7fa57b', '#d7e5c9'],
     ];
     const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const flatRz = Math.PI;
     for (const [value, x, z, r, dark, light] of slots) {
       if (value === 500) {
         rbox(root, 0.14, 0.006, 0.065, 0.004, dark, x, 0.731, z, { surface: 'paint', cast: false });
         rbox(root, 0.115, 0.002, 0.04, 0.002, light, x, 0.735, z, { surface: 'paint', cast: false });
-        const lbl = this.payLabelPlane(root, 0.07, 0.028, textTexture('$5', { w: 96, h: 48, bg: '#f2e6cd', fg: '#3c6e4e', size: 32, bold: true }), x, 0.7375, z, -Math.PI / 2);
+        const lbl = this.payLabelPlane(
+          root,
+          0.07,
+          0.028,
+          textTexture(copy.payment.key(500), { w: 128, h: 56, bg: '#f4ead4', fg: '#3c6e4e', size: 34, bold: true, border: '#b89b64' }),
+          x,
+          0.7375,
+          z,
+          -Math.PI / 2,
+          0,
+          flatRz,
+        );
         lbl.userData.noShadow = true;
       } else {
         kcyl(root, r, r, 0.008, dark, x, 0.729, z, 20, { surface: 'metal', mat: { metalness: 0.75, roughness: 0.34 }, cast: false });
@@ -2334,35 +2593,38 @@ export class World {
       const label = copy.payment.key(value);
       const tag = this.payLabelPlane(
         root,
-        0.075,
-        0.032,
-        textTexture(`pay-slot:${value}`, { w: 128, h: 56, bg: '#f4ead4', fg: '#2e2921', size: 34, bold: true, border: '#b89b64' }),
+        0.07,
+        0.028,
+        textTexture(label, { w: 128, h: 56, bg: '#f4ead4', fg: '#2e2921', size: 34, bold: true, border: '#b89b64' }),
         x,
         0.739,
-        z + 0.048,
+        z - 0.045,
         -Math.PI / 2,
+        0,
+        flatRz,
       );
       tag.userData.noShadow = true;
-      void label;
       const hit = kbox(root, 0.175, 0.03, 0.088, hitMat, x, 0.758, z, { cast: false, receive: false, noShadow: true });
       hit.userData.hit = { type: 'pay-change', value } as WorldHit;
     }
 
-    // Change dish waiting on the counter for the selected pieces.
-    const cx = 0.085;
-    const cz = 0.245;
+    // Change dish waiting on the counter for the selected pieces, on the cashier side.
+    const cx = -0.29;
+    const cz = -0.06;
     lathe(root, [[0.001, 0], [0.06, 0], [0.085, 0.008], [0.105, 0.02], [0.108, 0.028], [0.1, 0.032], [0.075, 0.022], [0.001, 0.02]], '#f2ead8', cx, 0.955, cz, 24, { surface: 'ceramic' });
     ring(root, 0.102, 0.005, '#c9a45c', cx, 0.982, cz, { surface: 'metal' }, 6, 24);
-    // A small card on the dish so the customer knows to leave the change here.
+    // A small card by the dish tells the player what goes there.
     this.payLabelPlane(
       root,
-      0.09,
-      0.035,
-      textTexture('pay-dish', { w: 160, h: 64, bg: '#f4ead4', fg: '#5b4529', size: 26, bold: true }),
+      0.1,
+      0.036,
+      textTexture('CHANGE', { w: 160, h: 64, bg: '#f4ead4', fg: '#5b4529', size: 28, bold: true }),
       cx,
       0.987,
-      cz + 0.055,
+      cz - 0.132,
       -Math.PI / 2,
+      0,
+      flatRz,
     );
     const trayColors: Record<number, [string, string]> = {
       1: ['#8f5a3a', '#c98a5f'],
@@ -2403,7 +2665,7 @@ export class World {
     const ceramic: Place = { surface: 'ceramic' };
     const paint: Place = { surface: 'paint' };
 
-    // Counter items to scan. Once cash is taken they are bagged and cleared away.
+    // Counter items to scan on the cashier side of the register. Once cash is taken they are bagged and cleared away.
     if (!view.cashTaken) {
       const n = Math.max(1, units.length);
       for (let i = 0; i < n; i++) {
@@ -2411,7 +2673,7 @@ export class World {
         if (!u) continue;
         const scanned = p.scanned.includes(i);
         const x = 0.095 + (i - (n - 1) / 2) * 0.135;
-        const z = 0.228;
+        const z = -0.28;
         if (u.kind === 'tea') {
           const group = new THREE.Group();
           group.position.set(x, 0.955, z);
@@ -2437,7 +2699,8 @@ export class World {
           root.add(group);
           rbox(group, 0.112, 0.14, 0.082, 0.012, color, 0, 0.07, 0, { surface: 'fabric' });
           rbox(group, 0.116, 0.028, 0.086, 0.008, '#e7d9bc', 0, 0.112, 0, { surface: 'fabric', cast: false });
-          this.payLabelPlane(group, 0.094, 0.044, this.packLabelTexture(u.pack, u.amount), 0, 0.064, 0.0435);
+          // Label faces the cashier.
+          this.payLabelPlane(group, 0.094, 0.044, this.packLabelTexture(u.pack, u.amount), 0, 0.064, -0.0435, 0, Math.PI);
           if (!scanned) {
             group.traverse((o) => {
               if (o instanceof THREE.Mesh) o.userData.hit = { type: 'pay-item', unit: i } as WorldHit;
