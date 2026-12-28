@@ -1434,6 +1434,17 @@ export class World {
     tree(36.8, 10.55, 0.9, true, 52, true);
     tree(46.4, 10.6, 0.88, false, 53, true);
     tree(55.4, 10.55, 0.92, true, 54, true);
+    // Far-side street trees are solid on the pavement that walkers and the
+    // player can reach.
+    for (const [tx, tz] of [
+      [-18.0, 10.55],
+      [-6.9, 10.6],
+      [1.2, 10.58],
+      [9.6, 10.55],
+      [18.8, 10.6],
+    ] as [number, number][]) {
+      solidCircle(tx, tz, 0.24);
+    }
     // Trees in the back gardens between the two rows of houses.
     tree(-38.0, 19.5, 1.55, false, 55, true, far);
     tree(-22.0, 19.8, 1.65, true, 56, true, far);
@@ -1603,9 +1614,9 @@ export class World {
 
     // --- Low garden lanterns along the stepping stones (small, unlit) ---
     for (const [lx, lz] of [
-      [-1.12, 3.9],
+      [-1.12, 3.84],
       [0.12, 4.32],
-      [-1.1, 4.74],
+      [-1.1, 4.82],
     ] as [number, number][]) {
       lathe(g, [[0.001, 0], [0.1, 0], [0.115, 0.02], [0.09, 0.075], [0.075, 0.09], [0.09, 0.1], [0.001, 0.1]], '#4f5a5f', lx, 0.0, lz, 16, METP);
       lathe(g, [[0.001, 0.1], [0.07, 0.1], [0.085, 0.24], [0.04, 0.3], [0.001, 0.3]], '#ffe1a6', lx, 0.0, lz, 14, { surface: 'ceramic', mat: { emissive: 0xffb45a, emissiveIntensity: 0.9, roughness: 0.3 } });
@@ -5051,37 +5062,47 @@ export class World {
   }
 
   private pedLaneZ(x: number, side: Pedestrian['side'], lane: number): number {
-    const smooth = (a: number, b: number, v: number) => {
-      const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-      return t * t * (3 - 2 * t);
+    // Walk a smooth route through waypoints. The near-side route keeps a body's
+    // width clear of the bench, flower beds, street trees, garden lanterns,
+    // chalkboard, cafe terrace and the parked hatchback. The far-side route
+    // runs behind the street trees instead of through their trunks.
+    const route = (pts: [number, number][]): number => {
+      if (x <= pts[0]![0]) return pts[0]![1];
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]!;
+        const b = pts[i]!;
+        if (x <= b[0]) {
+          const t = (x - a[0]) / (b[0] - a[0]);
+          const s = t * t * (3 - 2 * t);
+          return a[1] + (b[1] - a[1]) * s;
+        }
+      }
+      return pts[pts.length - 1]![1];
     };
     if (side === 'far') {
-      let z = 10.72 + lane * 0.32;
-      // Step around the two far-side street lamps.
-      const lift = Math.max(
-        smooth(-13.5, -12.9, x) * (1 - smooth(-11.9, -11.3, x)),
-        smooth(9.6, 10.1, x) * (1 - smooth(11.1, 11.6, x)),
-      );
-      z = z + (Math.max(z, 10.98) - z) * lift;
-      return z;
+      return 11.2 + lane * 0.03;
     }
-    let z = 3.84 + lane * 0.14;
-    // Pass the left park bench on the wall side.
-    const bench = smooth(-9.0, -8.4, x) * (1 - smooth(-6.5, -5.9, x));
-    z = z + (3.46 - z) * bench;
-    // Stay clear of the flower beds and topiaries along the shopfront.
-    const front = smooth(-4.6, -4.0, x) * (1 - smooth(3.95, 4.55, x));
-    z = z + (Math.max(z, 3.98) - z) * front;
-    // Weave between the stepping-stone lanterns.
-    const between = smooth(-1.72, -1.5, x) * (1 - smooth(-0.68, -0.5, x));
-    z = z + (4.31 - z) * between * front;
-    // Pass the middle lantern and the chalkboard sign on the street side.
-    const south = smooth(-0.75, -0.28, x) * (1 - smooth(1.75, 2.1, x));
-    z = z + (4.72 - z) * south;
-    // Go around the cafe terrace and the parked hatchback through the road.
-    const road = smooth(1.85, 2.55, x);
-    z = z + (7.42 - z) * road;
-    return z;
+    const near: [number, number][] = [
+      [-10.6, 3.58],
+      [-9.2, 3.58],
+      [-8.6, 3.42], // south of the park bench
+      [-6.4, 3.42],
+      [-5.9, 3.62],
+      [-4.6, 3.62],
+      [-4.1, 4.07], // between the flower bed and the street tree
+      [-2.7, 4.07],
+      [-1.7, 4.33], // between the two stepping-stone lanterns
+      [-0.85, 4.33],
+      [0.0, 4.8], // north of the middle lantern and the chalkboard sign
+      [1.9, 4.8],
+      [2.9, 5.78], // around the street tree and into the road
+      [3.85, 7.62], // behind the parked hatchback
+      [10.2, 7.62],
+    ];
+    // A small lane drift keeps walkers from marching in one line, but only on
+    // the open stretches where there is room for it.
+    const drift = (x > -8.5 && x < -6.5) || (x > 4.2 && x < 10.2) ? lane * 0.05 : 0;
+    return route(near) + drift;
   }
 
   private assignWalkerToCustomer(uid: string): boolean {
@@ -5139,81 +5160,80 @@ export class World {
       }
       let vx = 0;
       let vz = 0;
-      if (p.mode === 'walk' || p.mode === 'arrive') {
-        const dir = p.mode === 'arrive' ? (p.x < -0.5 ? 1 : -1) : p.dir;
-        // Follow the clear pavement profile at a steady pace.
+      const laneStep = (dir: number, speed: number) => {
+        // Follow the clear lane profile at a steady pace.
         const slope = (profile(p.x + dir * 0.05) - profile(p.x - dir * 0.05)) / 0.1;
-        const speed = p.mode === 'arrive' ? Math.max(1.55, p.speed * 1.3) : p.speed;
         const inv = 1 / Math.hypot(1, slope);
         vx = dir * inv * speed;
         vz = dir * slope * inv * speed;
         p.x += vx * dt;
         p.z = profile(p.x);
-        if (p.mode === 'arrive') {
-          if (Math.abs(p.x + 0.5) < 0.06) {
+      };
+      const doorSpeed = p.arrivalUid ? Math.max(1.55, p.speed * 1.3) : 1.4;
+      if (p.mode === 'walk') {
+        laneStep(p.dir, p.speed);
+        if (p.side === 'near') {
+          // Walkers on the shop side sometimes turn in through the open door.
+          if (open && Math.abs(p.x + 0.5) < 0.55 && Math.random() < dt * 0.5) {
             p.mode = 'enter';
             p.doorStage = 0;
+            p.arrivalUid = null;
           }
-        } else {
-          // Walkers on the shop side sometimes turn in through the open door.
-          if (p.side === 'near' && open && Math.abs(p.x + 0.5) < 0.8 && p.z < 4.6) {
-            if (Math.random() < dt * 0.5) {
-              p.mode = 'enter';
-              p.doorStage = 0;
-              p.arrivalUid = null;
-            }
-          }
-          if (p.side === 'near') {
-            if (p.dir > 0 && p.x > 10.15) {
-              p.x = -10.6;
-              p.z = profile(p.x);
-            } else if (p.dir < 0 && p.x < -10.6) {
-              p.x = 10.15;
-              p.z = profile(p.x);
-            }
-          } else if (p.side === 'far' && (p.x > 22 || p.x < -22)) {
-            p.x = p.dir > 0 ? -22 : 22;
+          if (p.dir > 0 && p.x > 10.15) {
+            p.x = -10.6;
+            p.z = profile(p.x);
+          } else if (p.dir < 0 && p.x < -10.6) {
+            p.x = 10.15;
             p.z = profile(p.x);
           }
+        } else if (p.x > 22 || p.x < -22) {
+          p.x = p.dir > 0 ? -22 : 22;
+          p.z = profile(p.x);
         }
-      } else {
-        const tx = -0.5;
-        if (p.doorStage === 0) {
-          const tz = 3.66;
-          const dx = tx - p.x;
-          const dz = tz - p.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist < 0.1) {
-            p.doorStage = 1;
-          } else {
-            const speed = p.arrivalUid ? Math.max(1.55, p.speed * 1.3) : 1.4;
-            vx = (dx / dist) * speed;
-            vz = (dz / dist) * speed;
-            p.x += vx * dt;
-            p.z += vz * dt;
-          }
+      } else if (p.doorStage === 0 && Math.abs(p.x + 0.5) > 0.07) {
+        // Head for the door along the safe lane first, so nobody cuts across
+        // the flower beds, lanterns or signs.
+        laneStep(p.x > -0.5 ? -1 : 1, doorSpeed);
+        if (Math.abs(p.x + 0.5) <= 0.07) {
+          p.x = -0.5;
+          p.z = profile(p.x);
+        }
+      } else if (p.doorStage === 0) {
+        // Step off the lane along the stepping stones to the door.
+        const tz = 3.66;
+        const dx = -0.5 - p.x;
+        const dz = tz - p.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.1) {
+          p.doorStage = 1;
         } else {
-          const tz = 2.56;
-          const dz = tz - p.z;
-          if (dz > -0.08) {
-            // Crossed the threshold: either become the customer inside, or stay a while.
-            if (p.arrivalUid) {
-              this.pendingArrivals.delete(p.arrivalUid);
-              this.pedestrianGroup.remove(p.group);
-              this.pedestrians.splice(i, 1);
-              continue;
-            }
-            p.mode = 'hidden';
-            p.wait = 8 + Math.random() * 12;
-            p.doorStage = 0;
-            p.group.visible = false;
-            continue;
-          }
-          vx = (tx - p.x) * 4;
-          vz = -1.35;
+          vx = (dx / dist) * doorSpeed;
+          vz = (dz / dist) * doorSpeed;
           p.x += vx * dt;
           p.z += vz * dt;
         }
+      } else {
+        const tx = -0.5;
+        const tz = 2.56;
+        const dz = tz - p.z;
+        if (dz > -0.08) {
+          // Crossed the threshold: either become the customer inside, or stay a while.
+          if (p.arrivalUid) {
+            this.pendingArrivals.delete(p.arrivalUid);
+            this.pedestrianGroup.remove(p.group);
+            this.pedestrians.splice(i, 1);
+            continue;
+          }
+          p.mode = 'hidden';
+          p.wait = 8 + Math.random() * 12;
+          p.doorStage = 0;
+          p.group.visible = false;
+          continue;
+        }
+        vx = (tx - p.x) * 4;
+        vz = -1.35;
+        p.x += vx * dt;
+        p.z += vz * dt;
       }
       p.group.position.set(p.x, 0, p.z);
       const speedNow = Math.hypot(vx, vz);
