@@ -467,6 +467,26 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     type: 'folding', cost: 6000, w: 2, d: 1, room: 'shop', unlock: 10, sellable: true,
     catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 3,
   },
+  sideboard: {
+    type: 'sideboard', cost: 5200, w: 2, d: 1, room: 'shop', unlock: 2, sellable: true,
+    catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 2,
+  },
+  bookshelf: {
+    type: 'bookshelf', cost: 6800, w: 2, d: 1, room: 'shop', unlock: 4, sellable: true,
+    catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 2,
+  },
+  bench: {
+    type: 'bench', cost: 4200, w: 2, d: 1, room: 'shop', unlock: 3, sellable: true,
+    catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 2,
+  },
+  clock: {
+    type: 'clock', cost: 5600, w: 1, d: 1, room: 'shop', unlock: 5, sellable: true,
+    catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 2,
+  },
+  pouf: {
+    type: 'pouf', cost: 1600, w: 1, d: 1, room: 'shop', unlock: 1, sellable: true,
+    catalog: true, blocking: true, category: 'decor', max: null, needsBackroom: false, cozy: 1,
+  },
   autoorder: {
     type: 'autoorder', cost: 10000, w: 1, d: 1, room: 'shop', unlock: 6, sellable: true,
     catalog: true, blocking: true, category: 'automation', max: 1, needsBackroom: false, cozy: 0,
@@ -492,10 +512,11 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
 export const CATALOG_TYPES: ItemType[] = [
   'cashier', 'teabar', 'shelf', 'table', 'chair', 'couch', 'booth',
   'growplot', 'plant', 'rug', 'vase', 'lamp', 'teaset', 'folding',
+  'sideboard', 'bookshelf', 'bench', 'clock', 'pouf',
   'autoorder', 'stockbot', 'preprobot', 'serverbot', 'gardenbot',
 ];
 
-export const DECOR_TYPES: ItemType[] = ['plant', 'rug', 'vase', 'lamp', 'teaset', 'folding'];
+export const DECOR_TYPES: ItemType[] = ['plant', 'rug', 'vase', 'lamp', 'teaset', 'folding', 'sideboard', 'bookshelf', 'bench', 'clock', 'pouf'];
 export const AUTO_ITEM_TYPES: ItemType[] = ['autoorder', 'stockbot', 'preprobot', 'serverbot', 'gardenbot'];
 
 // ---------------------------------------------------------------------------

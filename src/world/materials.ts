@@ -650,12 +650,16 @@ export function decalMaterial(
   map: THREE.Texture,
   opts: { emissive?: number; roughness?: number; transparent?: boolean; alphaTest?: number } = {},
 ): THREE.MeshStandardMaterial {
-  const key = `${map.uuid}|${opts.emissive ?? 0}|${opts.roughness ?? 0.55}|${opts.transparent ?? 0}|${opts.alphaTest ?? 0}`;
+  const key = `${map.uuid}|${opts.emissive ?? 0}|${opts.roughness ?? 0.82}|${opts.transparent ?? 0}|${opts.alphaTest ?? 0}`;
   const hit = decalCache.get(key);
   if (hit) return hit;
+  const maps = getSurfaceMaps('paper');
   const mat = new THREE.MeshStandardMaterial({
     map,
-    roughness: opts.roughness ?? 0.55,
+    roughness: opts.roughness ?? 0.82,
+    roughnessMap: maps.roughness,
+    normalMap: maps.normal,
+    normalScale: new THREE.Vector2(0.07 * (maps.normalScale / 0.1), 0.07 * (maps.normalScale / 0.1)),
     metalness: 0,
     emissive: opts.emissive ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
     emissiveMap: opts.emissive ? map : null,
@@ -673,11 +677,11 @@ export function decalMaterial(
 }
 
 export function screenMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
-  return decalMaterial(map, { emissive: 0.22, roughness: 0.36 });
+  return decalMaterial(map, { emissive: 0.22, roughness: 0.4 });
 }
 
 export function paperMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
-  return decalMaterial(map, { emissive: 0.0, roughness: 0.78 });
+  return decalMaterial(map, { emissive: 0.0, roughness: 0.92 });
 }
 
 const glassMats = new Map<string, THREE.MeshPhysicalMaterial>();
@@ -727,19 +731,35 @@ let shadowAlpha: THREE.CanvasTexture | null = null;
 function contactAlphaTexture(): THREE.CanvasTexture {
   if (shadowAlpha) return shadowAlpha;
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, 128, 128);
-    const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    ctx.fillRect(0, 0, 256, 256);
+    const grad = ctx.createRadialGradient(128, 128, 6, 128, 128, 126);
     grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.45, 'rgba(255,255,255,0.72)');
-    grad.addColorStop(0.78, 'rgba(255,255,255,0.22)');
+    grad.addColorStop(0.28, 'rgba(255,255,255,0.82)');
+    grad.addColorStop(0.55, 'rgba(255,255,255,0.42)');
+    grad.addColorStop(0.8, 'rgba(255,255,255,0.14)');
     grad.addColorStop(1, 'rgba(0,0,0,1)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillRect(0, 0, 256, 256);
+    // Break up the soft edge slightly so the contact shadow feels natural.
+    const img = ctx.getImageData(0, 0, 256, 256);
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        const i = (y * 256 + x) * 4;
+        const dx = (x - 128) / 128;
+        const dy = (y - 128) / 128;
+        const r = Math.sqrt(dx * dx + dy * dy);
+        const wobble = 1 + (fbm(dx * 3.2 + 7.1, dy * 3.2 - 2.4, 2) - 0.5) * 0.16 * r;
+        img.data[i] = Math.round(img.data[i] * Math.max(0, Math.min(1, wobble)));
+        img.data[i + 1] = img.data[i];
+        img.data[i + 2] = img.data[i];
+      }
+    }
+    ctx.putImageData(img, 0, 0);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.NoColorSpace;
@@ -756,7 +776,7 @@ export function contactShadowMaterial(): THREE.MeshBasicMaterial {
     color: 0x1d1811,
     alphaMap: contactAlphaTexture(),
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.62,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,

@@ -12,7 +12,7 @@ import {
   texturedRugMaterial,
 } from './materials';
 import { attach, bakeStatic, box, capsule, cyl, discGeo, lathe, leaf, rbox, ring, sph, torus, tube, type Place } from './modelKit';
-import { rugTexture, textTexture } from './textures';
+import { clockFaceTexture, rugTexture, textTexture } from './textures';
 
 // Warm, cohesive tea-shop palette shared by every model.
 const OAK = '#b9824f';
@@ -247,14 +247,17 @@ function addFlower(parent: THREE.Object3D, x: number, y: number, z: number, colo
   g.position.set(x, y, z);
   g.rotation.set(tiltX, 0, tiltZ);
   g.scale.setScalar(scale);
+  // Green calyx cup joins the petals to the stem below.
+  const calyx = sph(g, 0.03, '#5f8a58', 0, -0.022, 0, 8, 6, { surface: 'foliage' });
+  calyx.scale.set(1.05, 0.85, 1.05);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const petal = sph(g, 1, color, Math.cos(a) * 0.062, 0, Math.sin(a) * 0.062, 10, 6, { surface: 'foliage' });
-    petal.scale.set(0.048, 0.016, 0.086);
-    petal.rotation.y = Math.PI / 2 - a;
+    const petal = sph(g, 1, color, Math.cos(a) * 0.048, 0.002, Math.sin(a) * 0.048, 10, 6, { surface: 'foliage' });
+    petal.scale.set(0.064, 0.014, 0.04);
+    petal.rotation.set(0, -a, 0.16, 'YXZ');
   }
-  const c = sph(g, 0.042, center, 0, 0.016, 0, 10, 6, { surface: 'foliage' });
-  c.scale.y = 0.7;
+  const c = sph(g, 0.036, center, 0, 0.016, 0, 10, 6, { surface: 'foliage' });
+  c.scale.y = 0.78;
   parent.add(g);
 }
 
@@ -1017,7 +1020,7 @@ function buildVase(g: THREE.Group): void {
     [-0.05, 1.22, 0.05, '#f1e5cc', 0.75],
   ];
   blooms.forEach(([bx, by, bz, color, s], i) => {
-    tube(g, [[0, 1.02, 0], [bx * 0.45, 1.2 + (by - 1.2) * 0.35, bz * 0.45], [bx * 0.85, by - 0.14, bz * 0.85], [bx, by - 0.04, bz]], 0.008, '#5f8a58', { surface: 'foliage' }, 12, 5);
+    tube(g, [[0, 1.02, 0], [bx * 0.45, 1.2 + (by - 1.2) * 0.35, bz * 0.45], [bx * 0.85, by - 0.14, bz * 0.85], [bx, by - 0.014, bz]], 0.009, '#5f8a58', { surface: 'foliage' }, 12, 5);
     leaf(g, 0.19, 0.08, i % 2 ? '#6d9b5f' : '#557f4f', bx * 0.55, 1.15 + (by - 1.2) * 0.35, bz * 0.55, i * 1.3, 0.7 + (i % 2) * 0.25, 0.2, { surface: 'foliage' });
     addFlower(g, bx, by, bz, color, s * 0.85, 0.15 + (i % 3) * 0.08, i * 0.6 - 0.3);
   });
@@ -1125,8 +1128,8 @@ function buildFolding(g: THREE.Group): void {
       const by = 0.42 + b * 0.27;
       const bx = (i % 2 === 0 ? 1 : -1) * (0.06 - b * 0.018) + 0.02 * Math.sin(b * 2 + i);
       for (const side of [-1, 1]) {
-        sph(panel, 0.036, blossomColors[(b + i) % 3], bx, by, side * 0.046, 10, 6, P).scale.set(1, 0.95, 0.28);
-        sph(panel, 0.014, '#e8c14c', bx, by, side * 0.057, 8, 6, P);
+        sph(panel, 0.036, blossomColors[(b + i) % 3], bx, by, side * 0.033, 10, 6, P).scale.set(1, 0.95, 0.26);
+        sph(panel, 0.014, '#e8c14c', bx, by, side * 0.04, 8, 6, P).scale.set(1, 1, 0.28);
       }
     }
     rbox(panel, 0.34, 0.045, 0.12, 0.014, WALNUT_D, 0, 0.024, 0, W);
@@ -1165,9 +1168,12 @@ function addCropPlant(g: THREE.Group, crop: IngredientId, leafy: string, height:
         [-0.12, height - 0.02, 0.06],
         [0.1, height - 0.11, -0.07],
       ] as [number, number, number][]) {
+        tube(pg, [[0, 0, 0], [fx * 0.45, fy * 0.55, fz * 0.45], [fx, fy - 0.014, fz]], 0.008, '#5f8a58', { surface: 'foliage' }, 12, 5);
         addFlower(pg, fx, fy, fz, '#f8efe0', 0.62, 0.3, 0.2);
       }
     } else if (crop === 'peppermint') {
+      tube(pg, [[0, 0, 0], [-0.03, height * 0.55, 0.02], [-0.06, height + 0.006, 0.04]], 0.008, '#5f8a58', { surface: 'foliage' }, 12, 5);
+      tube(pg, [[0, 0, 0], [0.045, height * 0.5, -0.02], [0.09, height - 0.064, -0.04]], 0.008, '#5f8a58', { surface: 'foliage' }, 12, 5);
       addFlower(pg, -0.06, height + 0.02, 0.04, '#b784d6', 0.55, 0.2, 0.2, '#e8c14c');
       addFlower(pg, 0.09, height - 0.05, -0.04, '#c79bdc', 0.48, 0.25, -0.2, '#e8c14c');
     } else if (crop === 'lemon') {
@@ -1398,20 +1404,213 @@ function buildPrepRobot(g: THREE.Group): void {
 }
 
 function buildRug(g: THREE.Group): void {
-  // Woven rug with braided fringe along both short edges.
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.94, 1.88), texturedRugMaterial(rugTexture()));
+  // Flat woven rug with a bound edge and braided fringe on the short ends.
+  rbox(g, 1.94, 0.026, 1.88, 0.012, '#7a3325', 0, 0.022, 0, { surface: 'fabric' });
+  rbox(g, 1.9, 0.012, 1.84, 0.008, '#d9b577', 0, 0.038, 0, { surface: 'fabric' });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.84, 1.78), texturedRugMaterial(rugTexture()));
   m.rotation.x = -Math.PI / 2;
-  m.position.y = 0.02;
+  m.position.y = 0.0455;
   m.receiveShadow = true;
   m.userData.noShadow = true;
   g.add(m);
-  for (const z of [-0.965, 0.965]) {
-    for (let i = 0; i < 17; i++) {
-      const x = -0.9 + i * 0.1125;
-      const tassel = rbox(g, 0.045, 0.018, 0.09, 0.012, i % 2 ? '#d7b47b' : '#e6c997', x, 0.024, z, { ...F, ry: (i % 2 ? 0.12 : -0.12) });
+  for (const z of [-0.955, 0.955]) {
+    for (let i = 0; i < 19; i++) {
+      const x = -0.9 + i * 0.1;
+      const tassel = rbox(g, 0.042, 0.016, 0.085, 0.012, i % 2 ? '#d7b47b' : '#e6c997', x, 0.02, z + Math.sign(z) * 0.03, { ...F, ry: (i % 2 ? 0.1 : -0.1) });
       tassel.castShadow = false;
+      const knot = sph(g, 0.014, '#a8553c', x, 0.028, z - Math.sign(z) * 0.02, 8, 6, { surface: 'fabric' });
+      knot.castShadow = false;
     }
   }
+}
+
+
+function buildPouf(g: THREE.Group): void {
+  g.add(blobShadow(0.82, 0.82, 0.6));
+  // Round velvet floor cushion with piped seam, pleats and a button tuft.
+  lathe(g, [[0.001, 0], [0.3, 0], [0.39, 0.05], [0.43, 0.14], [0.41, 0.25], [0.34, 0.33], [0.22, 0.38], [0.09, 0.39], [0.001, 0.385]], '#2e6b63', 0, 0.02, 0, 32, { surface: 'fabric' });
+  ring(g, 0.418, 0.018, '#e8d7b0', 0, 0.155, 0, { surface: 'fabric' }, 7, 36);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    tube(g, [[Math.cos(a) * 0.04, 0.4, Math.sin(a) * 0.04], [Math.cos(a) * 0.23, 0.36, Math.sin(a) * 0.23], [Math.cos(a) * 0.4, 0.18, Math.sin(a) * 0.4]], 0.007, '#245850', { surface: 'fabric' }, 14, 5);
+  }
+  sph(g, 0.05, '#d9b577', 0, 0.405, 0, 12, 10, { surface: 'fabric' }).scale.y = 0.6;
+  for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
+    sph(g, 0.032, '#d9b577', Math.cos(a) * 0.43, 0.1, Math.sin(a) * 0.43, 10, 8, { surface: 'fabric' });
+  }
+}
+
+function buildBench(g: THREE.Group): void {
+  g.add(blobShadow(1.72, 0.62, 0.55));
+  // Oak window bench: low frame, turned legs, slatted back and plump cushions.
+  for (const x of [-0.76, 0.76]) {
+    for (const z of [-0.17, 0.17]) {
+      lathe(g, [[0.001, 0], [0.042, 0], [0.056, 0.03], [0.036, 0.09], [0.05, 0.32], [0.032, 0.38], [0.001, 0.38]], WALNUT, x, 0, z, 14, WM);
+    }
+  }
+  rbox(g, 1.82, 0.09, 0.52, 0.03, OAK, 0, 0.42, 0, WM);
+  rbox(g, 1.7, 0.06, 0.46, 0.025, '#1f4b46', 0, 0.485, 0, P);
+  rbox(g, 1.66, 0.12, 0.44, 0.055, '#3e8279', 0, 0.56, 0.02, { surface: 'fabric' });
+  rbox(g, 1.66, 0.035, 0.44, 0.045, '#e8d7b0', 0, 0.512, 0.02, { surface: 'fabric' });
+  // Slatted backrest with posts and a shaped top rail.
+  for (const x of [-0.78, 0.78]) {
+    rbox(g, 0.075, 0.66, 0.075, 0.02, OAK, x, 0.77, -0.22, WM);
+    sph(g, 0.05, BRASS, x, 1.11, -0.22, 10, 8, M).scale.y = 0.7;
+  }
+  rbox(g, 1.74, 0.12, 0.085, 0.025, OAK_L, 0, 1.04, -0.22, WM);
+  rbox(g, 1.74, 0.055, 0.06, 0.014, '#5c3d28', 0, 0.99, -0.22, W);
+  for (const x of [-0.42, -0.14, 0.14, 0.42]) {
+    rbox(g, 0.055, 0.42, 0.045, 0.012, OAK, x, 0.74, -0.22, WM);
+  }
+  // Two throw cushions.
+  for (const [px, col, ry] of [
+    [-0.45, '#d98a86', 0.16],
+    [0.46, '#e8c892', -0.14],
+  ] as [number, string, number][]) {
+    const cushion = rbox(g, 0.42, 0.34, 0.13, 0.055, col, px, 0.84, -0.115, { surface: 'fabric', ry });
+    cushion.rotation.x = -0.22;
+    sph(g, 0.022, '#c9a35a', px, 0.84, -0.048, 10, 8, M).scale.z = 0.6;
+  }
+}
+
+function buildBookshelf(g: THREE.Group): void {
+  g.add(blobShadow(1.78, 0.48, 0.55));
+  // Old-oak bookcase: moulded plinth, cupboard base, open shelves, crown and trailing ivy.
+  rbox(g, 1.86, 0.12, 0.36, 0.02, WALNUT_D, 0, 0.06, 0, W);
+  rbox(g, 1.78, 0.54, 0.34, 0.03, OAK, 0, 0.36, 0, WM);
+  for (const x of [-0.42, 0.42]) {
+    rbox(g, 0.72, 0.38, 0.02, 0.012, CREAM, x, 0.36, 0.176, P);
+    rbox(g, 0.56, 0.24, 0.012, 0.008, '#dcc9a5', x, 0.36, 0.19, P);
+    sph(g, 0.022, BRASS, x > 0 ? x - 0.26 : x + 0.26, 0.37, 0.205, 10, 8, M);
+  }
+  for (const x of [-0.86, 0.86]) {
+    rbox(g, 0.09, 1.84, 0.36, 0.022, OAK, x, 1.17, 0, WM);
+    rbox(g, 0.11, 0.09, 0.38, 0.02, WALNUT_D, x, 0.66, 0, W);
+  }
+  rbox(g, 1.68, 1.5, 0.04, 0.012, '#7d5a3a', 0, 1.34, -0.155, W);
+  rbox(g, 1.92, 0.11, 0.42, 0.025, OAK_L, 0, 2.1, 0, WM);
+  rbox(g, 1.8, 0.055, 0.38, 0.018, OAK, 0, 2.18, 0, WM);
+  const shelfYs = [0.67, 1.01, 1.35, 1.69, 2.01];
+  for (const sy of shelfYs) rbox(g, 1.68, 0.045, 0.31, 0.012, OAK_L, 0, sy, 0, WM);
+  const bookCols = ['#2e6b63', '#b2533c', '#d9b577', '#37545a', '#e8d7b0', '#8a5a44', '#6f8f62', '#c47b62', '#546a73'];
+  let seed = 0;
+  for (let si = 0; si < shelfYs.length - 1; si++) {
+    const baseY = shelfYs[si]! + 0.025;
+    let x = -0.76;
+    while (x < 0.74) {
+      seed += 1;
+      if (si === 2 && x > -0.2 && x < 0.2) {
+        x = 0.22;
+        continue;
+      }
+      const bw = 0.045 + (seed % 4) * 0.012;
+      const bh = 0.25 + (seed % 5) * 0.025;
+      const lean = seed % 9 === 0 ? (seed % 2 ? 0.18 : -0.18) : 0;
+      const b = rbox(g, bw, bh, 0.19, 0.008, bookCols[(seed * 3) % bookCols.length]!, x + bw / 2, baseY + bh / 2, 0.015, { surface: 'paper', rz: lean });
+      if (seed % 7 === 0) rbox(g, 0.018, bh * 0.55, 0.2, 0.003, '#e3c892', x + bw / 2, baseY + bh / 2, 0.018, { surface: 'paper' }).rotation.z = lean;
+      void b;
+      x += bw + 0.012 + (seed % 3 === 0 ? 0.02 : 0);
+    }
+  }
+  // Horizontal stack and a brass reading pair on the middle shelf.
+  for (let i = 0; i < 3; i++) {
+    rbox(g, 0.32 - i * 0.03, 0.05, 0.2, 0.01, bookCols[(i + 4) % bookCols.length]!, -0.02 + i * 0.01, shelfYs[2]! + 0.052 + i * 0.052, 0.02, { surface: 'paper' });
+  }
+  sph(g, 0.035, BRASS, 0.06, shelfYs[2]! + 0.21, 0.03, 10, 8, M);
+  // Trailing ivy on the top shelf.
+  lathe(g, [[0.001, 0], [0.055, 0], [0.075, 0.018], [0.07, 0.11], [0.05, 0.135], [0.001, 0.135]], '#b9613e', -0.55, 2.235, 0.04, 16, { surface: 'ceramic' });
+  cyl(g, 0.045, 0.045, 0.014, SOIL, -0.55, 2.36, 0.04, 14, { surface: 'ground' });
+  for (let i = 0; i < 5; i++) {
+    const fx = -0.55 + (i - 2) * 0.09;
+    const fz = 0.04 + (i % 2) * 0.04;
+    tube(g, [[fx, 2.36, fz], [fx + (i - 2) * 0.02, 2.48, fz + 0.03], [fx + (i - 2) * 0.04, 2.56 - (i % 2) * 0.05, fz + 0.07]], 0.006, '#4f7b4a', { surface: 'foliage' }, 10, 5);
+    leaf(g, 0.14, 0.075, i % 2 ? '#6d9b5f' : '#557f4f', fx + (i - 2) * 0.02, 2.45 + (i % 2) * 0.04, fz + 0.03, i * 1.3, 0.8, 0, { surface: 'foliage' });
+  }
+  // Vines spilling over the front edge.
+  for (let i = 0; i < 3; i++) {
+    const vx = 0.45 + i * 0.13;
+    tube(g, [[vx, 2.33, 0.16], [vx + 0.02, 2.16, 0.2], [vx - 0.015, 1.94 - i * 0.08, 0.21]], 0.006, '#4f7b4a', { surface: 'foliage' }, 12, 5);
+    leaf(g, 0.13, 0.07, i % 2 ? '#739c64' : '#5f8a58', vx + 0.02, 2.16, 0.21, 0.6, 0.9, 0, { surface: 'foliage' });
+    leaf(g, 0.12, 0.065, i % 2 ? '#5f8a58' : '#739c64', vx - 0.015, 1.98 - i * 0.08, 0.21, 2.1, -0.7, 0, { surface: 'foliage' });
+  }
+}
+
+function buildSideboard(g: THREE.Group): void {
+  g.add(blobShadow(1.78, 0.62, 0.56));
+  // Low oak sideboard with turned legs, drawers, panelled doors and tea service on top.
+  for (const x of [-0.76, 0.76]) {
+    for (const z of [-0.2, 0.2]) {
+      lathe(g, [[0.001, 0], [0.05, 0], [0.065, 0.035], [0.042, 0.09], [0.055, 0.19], [0.035, 0.24], [0.001, 0.24]], WALNUT, x, 0, z, 14, WM);
+      cyl(g, 0.05, 0.05, 0.02, BRASS, x, 0.012, z, 14, M);
+    }
+  }
+  rbox(g, 1.78, 0.58, 0.5, 0.035, OAK, 0, 0.52, 0, WM);
+  rbox(g, 1.86, 0.065, 0.56, 0.02, OAK_L, 0, 0.835, 0, WM);
+  box(g, 1.84, 0.018, 0.02, BRASS, 0, 0.8, 0.281, M);
+  // Two wide drawers over two panelled doors.
+  for (const x of [-0.43, 0.43]) {
+    rbox(g, 0.68, 0.16, 0.03, 0.014, CREAM, x, 0.68, 0.257, P);
+    rbox(g, 0.54, 0.095, 0.016, 0.008, '#dcc9a5', x, 0.68, 0.275, P);
+    sph(g, 0.026, BRASS, x, 0.68, 0.29, 10, 8, M);
+    rbox(g, 0.68, 0.38, 0.03, 0.014, CREAM, x, 0.39, 0.257, P);
+    rbox(g, 0.54, 0.27, 0.016, 0.01, '#dcc9a5', x, 0.39, 0.275, P);
+    sph(g, 0.024, BRASS, x > 0 ? x - 0.27 : x + 0.27, 0.42, 0.29, 10, 8, M);
+  }
+  // Embroidered runner and tea service.
+  rbox(g, 1.5, 0.012, 0.4, 0.006, CREAM_L, 0, 0.874, 0.04, { surface: 'fabric' });
+  rbox(g, 1.46, 0.013, 0.035, 0.006, TEAL, 0, 0.876, -0.12, { surface: 'fabric' });
+  rbox(g, 1.46, 0.013, 0.035, 0.006, TEAL, 0, 0.876, 0.2, { surface: 'fabric' });
+  addTeapot(g, -0.42, 0.88, -0.02, { scale: 0.58, color: PORCELAIN, accent: BRASS, rot: 0.35 });
+  for (let i = 0; i < 2; i++) addCup(g, -0.06 + i * 0.22, 0.88, 0.14 - i * 0.04, { scale: 0.72, rot: 0.5 + i * 0.7, tea: i ? '#b4773f' : '#93602f' });
+  addGlassJar(g, 0.4, 0.88, 0.02, 0.08, 0.22, '#7da05b', { labelText: 'TEA' });
+  addGlassJar(g, 0.6, 0.88, -0.06, 0.07, 0.2, '#e6bd55', { labelText: 'CALM' });
+}
+
+function buildClock(g: THREE.Group): void {
+  g.add(blobShadow(0.6, 0.5, 0.62));
+  // Walnut longcase clock: plinth, glazed trunk with brass pendulum and weights, hood, dial and finial.
+  rbox(g, 0.54, 0.09, 0.42, 0.025, WALNUT_D, 0, 0.045, 0, W);
+  rbox(g, 0.48, 0.16, 0.38, 0.03, WALNUT, 0, 0.17, 0, WM);
+  rbox(g, 0.56, 0.06, 0.44, 0.02, OAK, 0, 0.27, 0, WM);
+  rbox(g, 0.42, 1.06, 0.32, 0.03, WALNUT, 0, 0.81, 0, WM);
+  // Glazed trunk door with pendulum and two brass weights.
+  rbox(g, 0.32, 0.82, 0.035, 0.014, '#4a2d1d', 0, 0.84, 0.17, W);
+  rbox(g, 0.25, 0.74, 0.015, 0.01, '#1f2c2e', 0, 0.84, 0.192, P);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.72), glassMaterial());
+  glass.position.set(0, 0.84, 0.2);
+  glass.userData.noShadow = true;
+  g.add(glass);
+  tube(g, [[0, 1.17, 0.11], [0, 0.6, 0.11]], 0.008, BRASS, M, 12, 6);
+  const bob = cyl(g, 0.1, 0.1, 0.022, BRASS, 0, 0.52, 0.11, 26, { ...M, rx: Math.PI / 2 });
+  void bob;
+  ring(g, 0.06, 0.01, '#e3c06a', 0, 0.52, 0.123, M, 6, 20);
+  for (const wx of [-0.075, 0.075]) {
+    cyl(g, 0.032, 0.032, 0.17, BRASS, wx, 0.72, 0.11, 14, M);
+    sph(g, 0.034, '#d9b577', wx, 0.82, 0.11, 10, 8, M);
+    tube(g, [[wx, 1.15, 0.11], [wx, 0.82, 0.11]], 0.006, '#8a6a3a', M, 10, 5);
+  }
+  sph(g, 0.02, BRASS, 0.16, 0.84, 0.2, 10, 8, M);
+  // Hood with dial, bezel, glass and stepped pediment.
+  rbox(g, 0.54, 0.6, 0.38, 0.03, WALNUT, 0, 1.6, 0, WM);
+  rbox(g, 0.64, 0.075, 0.44, 0.02, OAK_L, 0, 1.9, 0, WM);
+  rbox(g, 0.52, 0.075, 0.38, 0.02, WALNUT_D, 0, 1.97, 0, W);
+  rbox(g, 0.36, 0.09, 0.3, 0.02, WALNUT, 0, 2.04, 0, W);
+  sph(g, 0.055, BRASS, 0, 2.14, 0, 14, 10, M);
+  sph(g, 0.03, BRASS, 0, 2.23, 0, 10, 8, M);
+  for (const x of [-0.28, 0.28]) sph(g, 0.035, BRASS, x, 1.99, 0, 10, 8, M);
+  // Dial: printed face, brass bezel and a protective glass disc.
+  const faceMat = paperMaterial(clockFaceTexture());
+  const dial = new THREE.Mesh(discGeo(0.168, 40), faceMat);
+  dial.position.set(0, 1.63, 0.193);
+  dial.userData.noShadow = true;
+  g.add(dial);
+  torus(g, 0.172, 0.018, BRASS, 0, 1.63, 0.196, M, 8, 40);
+  const dialGlass = new THREE.Mesh(discGeo(0.16, 36), glassMaterial());
+  dialGlass.position.set(0, 1.63, 0.2);
+  dialGlass.userData.noShadow = true;
+  g.add(dialGlass);
+  rbox(g, 0.16, 0.035, 0.025, 0.01, BRASS, 0, 1.34, 0.19, M);
+  for (const x of [-0.17, 0.17]) rbox(g, 0.035, 0.5, 0.035, 0.01, WALNUT_D, x, 1.55, 0.165, W);
 }
 
 function buildItemVisual(item: PlacedItem): THREE.Group {
@@ -1470,6 +1669,21 @@ function buildItemVisual(item: PlacedItem): THREE.Group {
       break;
     case 'rug':
       buildRug(g);
+      break;
+    case 'pouf':
+      buildPouf(g);
+      break;
+    case 'bench':
+      buildBench(g);
+      break;
+    case 'bookshelf':
+      buildBookshelf(g);
+      break;
+    case 'sideboard':
+      buildSideboard(g);
+      break;
+    case 'clock':
+      buildClock(g);
       break;
     case 'autoorder':
       buildAutoOrder(g);

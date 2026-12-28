@@ -28,10 +28,7 @@ export type ValidationCode =
   | 'back_unreachable'
   | 'no_access'
   | 'cashier_blocked'
-  | 'table_no_chair'
-  | 'chair_no_table'
   | 'seat_blocked'
-  | 'prep_no_teabar'
   | 'grow_limit'
   | 'room_locked';
 
@@ -304,13 +301,6 @@ export function validateLayout(state: GameState, items: PlacedItem[]): Validatio
       }
       case 'preprobot': {
         if (!hasReachableNeighbor(it, shopReach)) return { ok: false, code: 'no_access' };
-        const touchesBar = items.some(
-          (o) =>
-            o.type === 'teabar' &&
-            o.room === 'shop' &&
-            footprint(o).some((tc) => footprint(it).some((pc) => Math.abs(tc.x - pc.x) + Math.abs(tc.z - pc.z) === 1)),
-        );
-        if (!touchesBar) return { ok: false, code: 'prep_no_teabar' };
         break;
       }
       case 'growplot':
@@ -318,14 +308,13 @@ export function validateLayout(state: GameState, items: PlacedItem[]): Validatio
         if (!hasReachableNeighbor(it, reach)) return { ok: false, code: 'no_access' };
         break;
       }
-      case 'table': {
-        const hasChair = items.some((o) => o.type === 'chair' && o.room === it.room && tablesAdjacentToChair(o, [it]).length > 0);
-        if (!hasChair) return { ok: false, code: 'table_no_chair' };
+      case 'table':
+        // A table without a chair is allowed: it simply gives no seat yet.
         break;
-      }
       case 'chair': {
+        // Chairs only count as seats when a table is beside them. A lone chair is allowed.
         const adj = tablesAdjacentToChair(it, items);
-        if (adj.length === 0) return { ok: false, code: 'chair_no_table' };
+        if (adj.length === 0) break;
         const approach = chairApproachCells(it, items, blocked, shopReach);
         if (approach.length === 0) return { ok: false, code: 'seat_blocked' };
         break;

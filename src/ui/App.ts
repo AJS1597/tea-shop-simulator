@@ -97,7 +97,7 @@ type Overlay =
   | { kind: 'teabar'; barUid: string; orderId: number | null }
   | { kind: 'seed'; plotUid: string }
   | { kind: 'prepChooser'; prepKind: PrepKind; matches: IngredientId[]; stationUid: string }
-  | { kind: 'minigame'; game: MiniKind; ingredient?: IngredientId };
+  | { kind: 'minigame'; game: MiniKind; ingredient?: IngredientId; barUid?: string };
 
 type PlannerOverlay = Extract<Overlay, { kind: 'planner' }>;
 
@@ -375,10 +375,7 @@ export class App {
 
   private handleAutoTransitions(): void {
     if (this.overlay) return;
-    if (this.core.canOpenSummary()) {
-      this.openSummaryOverlay();
-      return;
-    }
+    // The day ends only when the player sleeps in the car on the street.
     if (this.pendingLevelUps.length > 0 || this.canShowCompletion()) {
       this.checkCompletionAndLevels();
     }
@@ -405,10 +402,6 @@ export class App {
 
   private afterOverlayClosed(): void {
     if (this.overlay) return;
-    if (this.core.canOpenSummary()) {
-      this.openSummaryOverlay();
-      return;
-    }
     this.checkCompletionAndLevels();
   }
 
@@ -914,6 +907,7 @@ export class App {
       return null;
     }
     if (st.day === 2 && st.phase === 'morning' && !this.plannerHintSeen) return copy.tutorial.planner;
+    if (st.phase === 'closing' && this.core.canOpenSummary()) return copy.tutorial.sleepInCar;
     return null;
   }
 
@@ -1044,6 +1038,12 @@ export class App {
     const st = this.core.state;
     const rt = this.core.runtime;
     if (st.phase !== 'morning' && st.phase !== 'open' && st.phase !== 'closing') return null;
+
+    if (hit.type === 'car') {
+      if (st.phase !== 'closing') return null;
+      if (!this.core.canOpenSummary()) return this.blocked(copy.prompts.customersInside);
+      return this.enabled(copy.prompts.sleepInCar, () => this.openSummaryOverlay());
+    }
 
     const p = rt.payment;
     if (p) {
@@ -1420,7 +1420,8 @@ export class App {
     if (!ov || ov.kind !== 'minigame') return;
     this.world.cancelMini();
     if (ov.game === 'brew') {
-      this.core.finishBrew(stars);
+      const res = this.core.finishBrew(stars);
+      if (res.ok && ov.barUid) this.world.brewSteam(ov.barUid);
     } else {
       this.core.finishPrep(stars);
     }
@@ -1662,7 +1663,7 @@ export class App {
         this.core.cancelBrew();
         return;
       }
-      this.setOverlay({ kind: 'minigame', game: 'brew' });
+      this.setOverlay({ kind: 'minigame', game: 'brew', barUid: ov.barUid });
     }
   }
 

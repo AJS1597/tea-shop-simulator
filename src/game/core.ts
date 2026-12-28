@@ -22,6 +22,7 @@ import {
   INGREDIENT_IDS,
   ITEM_DEFS,
   LINE_PATIENCE,
+  MAX_CUSTOMERS,
   MAX_BOWL,
   MAX_CARRIED,
   MAX_LEVEL,
@@ -91,6 +92,7 @@ import {
   nearestAccessPath,
   neighbors,
   queueCells,
+  roomDims,
   seatByKey,
   seatList,
   seatPatience,
@@ -568,12 +570,18 @@ export class GameCore {
 
   private resetForNewDay(): void {
     const rt = this.runtime;
+    if (rt.activePrep) {
+      rt.carried[rt.activePrep.ingredient] = (rt.carried[rt.activePrep.ingredient] ?? 0) + 1;
+      rt.activePrep = null;
+    }
+    if (rt.brewing) {
+      this.returnPortions(rt.brewing.portions);
+      rt.brewing = null;
+    }
     rt.customers = [];
     rt.orders = [];
     rt.pickupRack = [];
     rt.heldCups = [];
-    rt.activePrep = null;
-    rt.brewing = null;
     rt.payment = null;
     rt.cashierQueues = {};
     rt.queueReservations = {};
@@ -722,7 +730,7 @@ export class GameCore {
 
   private trySpawn(kind: CustomerKind): boolean {
     const rt = this.runtime;
-    if (rt.customers.length >= 24) return false;
+    if (rt.customers.length >= MAX_CUSTOMERS) return false;
     const reg = this.pickCashierForSpawn();
     if (!reg) return false;
 
@@ -844,6 +852,8 @@ export class GameCore {
     shelf.shelf[pack] = stock - qty;
     if ((shelf.shelf[pack] ?? 0) <= 0) delete shelf.shelf[pack];
     c.basket = [{ pack, qty, amount: PACKS[pack].retail * qty }];
+    c.shelfUid = null;
+    c.desiredPack = null;
     this.emit('packTook', { uid: c.uid, pack, qty });
 
     const cashierUid = c.cashierUid;
@@ -936,6 +946,22 @@ export class GameCore {
 
   private beginLeaving(c: CustomerRuntime, from?: Cell): void {
     const rt = this.runtime;
+    // A shopper who leaves before paying puts the packs back where they came from.
+    if (c.basket && c.basket.length > 0) {
+      const shelf = c.shelfUid ? this.itemByUid(c.shelfUid) : undefined;
+      for (const line of c.basket) {
+        let left = line.qty;
+        if (shelf && shelf.type === 'shelf') {
+          const room = SHELF_CAPACITY - shelfTotal(shelf.shelf);
+          const back = Math.min(left, room);
+          if (back > 0) {
+            shelf.shelf[line.pack] = (shelf.shelf[line.pack] ?? 0) + back;
+            left -= back;
+          }
+        }
+        if (left > 0) addStock(this.state, packKey(line.pack), left);
+      }
+    }
     const qid = c.queueCashierUid;
     if (qid) {
       const arr = rt.cashierQueues[qid];
@@ -947,6 +973,9 @@ export class GameCore {
       this.reflowQueue(qid);
     }
     this.releaseReservation(c);
+    c.cashierUid = null;
+    c.shelfUid = null;
+    c.desiredPack = null;
     const start: Cell = from ?? { x: Math.round(c.x), z: Math.round(c.z) };
     c.x = start.x;
     c.z = start.z;
@@ -974,6 +1003,12 @@ export class GameCore {
     this.releaseReservation(c);
     for (const key of Object.keys(rt.autoJobs)) {
       if (rt.autoJobs[key].customerUid === c.uid) delete rt.autoJobs[key];
+    }
+    for (const o of rt.orders) {
+      if (o.customerUid !== c.uid) continue;
+      rt.pickupRack = rt.pickupRack.filter((cup) => cup.orderId !== o.id);
+      rt.heldCups = rt.heldCups.filter((cup) => cup.orderId !== o.id);
+      this.abortBrewingFor(o.id);
     }
     rt.orders = rt.orders.filter((o) => o.customerUid !== c.uid);
   }
@@ -1141,20 +1176,24 @@ export class GameCore {
       c.orderId = order.id;
       c.state = 'toSeat';
       const seat = c.seatKey ? seatByKey(this.state, this.state.items, c.seatKey) : undefined;
-      if (seat) {
+      const from: Cell = { x: Math.round(c.x), z: Math.round(c.z) };
+      const seatPath = seat ? findPath(this.state, this.state.items, 'shop', from, [seat.approach]) : null;
+      if (seat && seatPath) {
         order.patienceMax = seatPatience(this.state, seat);
         order.patience = order.patienceMax;
-        const from: Cell = { x: Math.round(c.x), z: Math.round(c.z) };
-        c.path = findPath(this.state, this.state.items, 'shop', from, [seat.approach]) ?? [];
+        c.path = seatPath;
       } else {
-        // No seat somehow: return the payment and let the customer leave.
+        // No reachable seat: return the payment and let the customer leave.
         this.state.money -= total;
         rt.teaSalesToday -= total;
         rt.refundsDue += total;
         order.state = 'failed';
         order.hasCup = false;
+        c.seatKey = null;
         this.beginLeaving(c);
       }
+      c.cashierUid = null;
+      c.queueCashierUid = null;
       this.emit('orderCreated', { orderId: order.id, fromAuto: order.fromAuto });
     } else {
       const basket = c.basket ?? [];
@@ -1353,8 +1392,11 @@ export class GameCore {
   }
 
   private returnPortions(portions: PreparedPortion[]): void {
+    const rt = this.runtime;
     for (const p of portions) {
-      if (this.runtime.prepared.length < MAX_PREPARED) this.runtime.prepared.push(p);
+      if (rt.prepared.length < MAX_PREPARED) rt.prepared.push(p);
+      else if (rt.bowl.length < MAX_BOWL) rt.bowl.push(p);
+      else rt.carried[p.ingredient] = (rt.carried[p.ingredient] ?? 0) + 1;
     }
   }
 
@@ -1481,8 +1523,9 @@ export class GameCore {
 
   private tryAutoPlace(type: ItemType): PlacedItem | null {
     const def = ITEM_DEFS[type];
-    for (let z = 0; z < 6; z++) {
-      for (let x = 0; x < 8; x++) {
+    const dims = roomDims(this.state, def.room);
+    for (let z = 0; z < dims.h; z++) {
+      for (let x = 0; x < dims.w; x++) {
         const it = makeItem(newUid(this.state), type, def.room, x, z, 0);
         const tentative = [...this.state.items, it];
         if (validateLayout(this.state, tentative).ok) {
@@ -2311,13 +2354,6 @@ export class GameCore {
     if (rt.pickupRack.some((cup) => cup.barUid === uid)) return true;
     if (rt.heldCups.some((cup) => cup.auto && cup.barUid === uid)) return true;
 
-    const autoWaiting = rt.orders.some(
-      (o) => o.fromAuto && o.state === 'waiting' && !o.hasCup,
-    );
-    if (autoWaiting && (it.type === 'preprobot' || (it.type === 'teabar' && it.modules.autoBrewer))) {
-      return true;
-    }
-
     for (const bot of Object.values(rt.bots)) {
       if (bot.state === 'idle') continue;
       if (bot.dockUid === uid) return true;
@@ -2400,6 +2436,22 @@ export class GameCore {
     const tentative = this.state.items.filter((o) => o.uid !== uid);
     const v = validateLayout(this.state, tentative);
     if (!v.ok) return fail(v.code);
+    // Put shelf packs back in storage so selling a shelf never destroys stock.
+    if (it.type === 'shelf') {
+      for (const pack of PACK_IDS) {
+        const n = it.shelf[pack] ?? 0;
+        if (n > 0) addStock(this.state, packKey(pack), n);
+      }
+    }
+    // Keep bought automation working when its station is sold.
+    if (it.type === 'teabar' && it.modules.autoBrewer) {
+      const next = tentative.find((o) => o.type === 'teabar' && !o.modules.autoBrewer);
+      if (next) next.modules.autoBrewer = true;
+    }
+    if (it.type === 'cashier' && it.modules.autoCashier) {
+      const next = tentative.find((o) => o.type === 'cashier' && !o.modules.autoCashier);
+      if (next) next.modules.autoCashier = true;
+    }
     const refund = Math.floor(def.cost / 2);
     this.state.money += refund;
     this.runtime.otherSpendToday -= refund;
@@ -2428,22 +2480,8 @@ export class GameCore {
       const current = shelf.shelf[pack] ?? 0;
       const delta = (next[pack] ?? 0) - current;
       if (delta === 0) continue;
-      if (delta > 0) {
-        const spare = stockOf(this.state, packKey(pack)) + (delta < 0 ? -delta : 0);
-        if (spare < delta) return fail('no_match');
-      }
+      if (delta > 0 && stockOf(this.state, packKey(pack)) < delta) return fail('no_match');
       changes.push({ pack, delta });
-    }
-    // Compute adds against stock that may be freed by removes.
-    for (const pack of unlocked) {
-      const delta = (next[pack] ?? 0) - (shelf.shelf[pack] ?? 0);
-      if (delta <= 0) continue;
-      let available = stockOf(this.state, packKey(pack));
-      for (const other of unlocked) {
-        const od = (next[other] ?? 0) - (shelf.shelf[other] ?? 0);
-        if (other === pack && od < 0) available += -od;
-      }
-      if (available < delta) return fail('no_match');
     }
     for (const ch of changes) {
       if (ch.delta < 0) addStock(this.state, packKey(ch.pack), -ch.delta);

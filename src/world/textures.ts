@@ -166,109 +166,194 @@ export function backFloorTexture(): THREE.CanvasTexture {
 }
 
 export function rugTexture(): THREE.CanvasTexture {
-  return canvasTexture('rug', 512, 512, (ctx, w, h) => {
-    // Rich woven rug: outer borders, corner rosettes, diamond field and central medallion.
-    ctx.fillStyle = '#9d4a37';
+  return canvasTexture('rug', 1024, 1024, (ctx, w, h) => {
+    // Flat-woven kilim rug with stitched geometric flowers and a visible weave.
+    ctx.fillStyle = '#7f3527';
     ctx.fillRect(0, 0, w, h);
-    const bands: [number, string, number][] = [
-      [10, '#d7b47b', 10],
-      [24, '#274e4a', 12],
-      [40, '#e6c997', 6],
-      [52, '#b9614a', 14],
-    ];
-    for (const [inset, color, width] of bands) {
-      ctx.strokeStyle = color;
+    const ring = (inset: number, width: number, col: string) => {
+      ctx.strokeStyle = col;
       ctx.lineWidth = width;
       ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
-    }
-    // Dashed embroidery in the dark band.
-    ctx.strokeStyle = '#e8d2a4';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([10, 14]);
-    ctx.strokeRect(24, 24, w - 48, h - 48);
-    ctx.setLineDash([]);
-
-    // Field lattice.
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(62, 62, w - 124, h - 124);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(238, 207, 152, 0.42)';
+    };
+    ring(10, 20, '#e3c892');
+    ring(38, 38, '#2c5a55');
+    ring(66, 14, '#d9b577');
+    // Cross-stitch marks in the dark teal band.
+    ctx.strokeStyle = '#e8d7b0';
     ctx.lineWidth = 3;
-    for (let i = -w; i < w * 2; i += 64) {
+    const stitch = (x: number, y: number) => {
       ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i + w, h);
+      ctx.moveTo(x - 6, y - 6);
+      ctx.lineTo(x + 6, y + 6);
+      ctx.moveTo(x + 6, y - 6);
+      ctx.lineTo(x - 6, y + 6);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i - w, h);
-      ctx.stroke();
+    };
+    for (let i = 96; i <= w - 96; i += 34) {
+      stitch(i, 38);
+      stitch(i, h - 38);
+      stitch(38, i);
+      stitch(w - 38, i);
     }
-    ctx.fillStyle = '#c26f52';
-    for (let y = 96; y < h - 70; y += 64) {
-      for (let x = 96; x < w - 70; x += 64) {
-        const ox = (Math.floor(y / 64) % 2) * 32;
-        ctx.beginPath();
-        ctx.moveTo(x + ox, y - 15);
-        ctx.lineTo(x + ox + 15, y);
-        ctx.lineTo(x + ox, y + 15);
-        ctx.lineTo(x + ox - 15, y);
-        ctx.closePath();
-        ctx.fill();
-      }
+    // Inner field.
+    ctx.fillStyle = '#9a4332';
+    ctx.fillRect(80, 80, w - 160, h - 160);
+    // Fine weave threads, kept faint so the pattern stays crisp.
+    for (let y = 82; y < h - 80; y += 5) {
+      ctx.fillStyle = 'rgba(255, 232, 196, 0.045)';
+      ctx.fillRect(80, y, w - 160, 2);
+      ctx.fillStyle = 'rgba(45, 20, 12, 0.06)';
+      ctx.fillRect(80, y + 2, w - 160, 1);
     }
-    ctx.restore();
-
-    // Central medallion.
-    const cx = w / 2;
-    const cy = h / 2;
-    const medallion = (rx: number, ry: number, color: string) => {
-      ctx.fillStyle = color;
+    for (let x = 82; x < w - 80; x += 6) {
+      ctx.fillStyle = 'rgba(40, 18, 12, 0.05)';
+      ctx.fillRect(x, 80, 2, h - 160);
+    }
+    // Small patchwork diamonds scattered over the field.
+    const diamond = (cx: number, cy: number, rx: number, ry: number, col: string) => {
+      ctx.fillStyle = col;
       ctx.beginPath();
-      for (let i = 0; i < 32; i++) {
-        const a = (i / 32) * Math.PI * 2;
-        const wave = 1 + 0.1 * Math.cos(a * 8);
-        const px = cx + Math.cos(a) * rx * wave;
-        const py = cy + Math.sin(a) * ry * wave;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
+      ctx.moveTo(cx, cy - ry);
+      ctx.lineTo(cx + rx, cy);
+      ctx.lineTo(cx, cy + ry);
+      ctx.lineTo(cx - rx, cy);
       ctx.closePath();
       ctx.fill();
     };
-    medallion(128, 104, '#274e4a');
-    medallion(108, 86, '#d7b47b');
-    medallion(86, 68, '#b2533c');
-    medallion(58, 44, '#e9d3a8');
-    medallion(30, 23, '#2f6760');
-    // Corner rosettes.
-    for (const [x, y] of [
-      [86, 86],
-      [w - 86, 86],
-      [86, h - 86],
-      [w - 86, h - 86],
+    const fieldCols = ['#e3c892', '#2c5a55', '#d9b577', '#c26f52'];
+    for (let gy = 0; gy < 7; gy++) {
+      for (let gx = 0; gx < 7; gx++) {
+        const cx = 180 + gx * 110;
+        const cy = 180 + gy * 110;
+        if (Math.hypot(cx - w / 2, cy - h / 2) < 230) continue;
+        if (cx < 160 || cx > w - 160 || cy < 160 || cy > h - 160) continue;
+        const col = fieldCols[(gx + gy * 2) % fieldCols.length]!;
+        diamond(cx, cy, 14, 14, col);
+        diamond(cx, cy, 5, 5, '#9a4332');
+        if ((gx + gy) % 2 === 0) {
+          diamond(cx, cy - 34, 5, 8, col);
+          diamond(cx, cy + 34, 5, 8, col);
+          diamond(cx - 34, cy, 8, 5, col);
+          diamond(cx + 34, cy, 8, 5, col);
+        }
+      }
+    }
+    // Corner stitched flowers: four flat petals around a button centre.
+    const flower = (cx: number, cy: number, petal: number, c1: string, c2: string) => {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const px = cx + Math.cos(a) * petal * 0.62;
+        const py = cy + Math.sin(a) * petal * 0.62;
+        diamond(px, py, petal * 0.42, petal * 0.42, i % 2 ? c1 : c2);
+      }
+      diamond(cx, cy, petal * 0.34, petal * 0.34, '#e3c892');
+      diamond(cx, cy, petal * 0.16, petal * 0.16, '#2c5a55');
+    };
+    for (const [fx, fy] of [
+      [150, 150],
+      [w - 150, 150],
+      [150, h - 150],
+      [w - 150, h - 150],
     ] as [number, number][]) {
-      ctx.fillStyle = '#274e4a';
-      ctx.beginPath();
-      ctx.arc(x, y, 34, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#e3c28a';
-      ctx.beginPath();
-      ctx.arc(x, y, 22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#a9503a';
-      ctx.beginPath();
-      ctx.arc(x, y, 10, 0, Math.PI * 2);
-      ctx.fill();
+      flower(fx, fy, 46, '#e3c892', '#c26f52');
     }
-    // Woven fibre texture overlay.
-    for (let i = 0; i < 2600; i++) {
-      const x = rand(i * 1.3) * w;
-      const y = rand(i * 2.7 + 5) * h;
-      ctx.fillStyle = i % 2 ? 'rgba(255, 240, 214, 0.05)' : 'rgba(40, 22, 14, 0.06)';
-      ctx.fillRect(x, y, 5, 1.5);
+    // Central stepped medallion with stitched rosette.
+    const cx = w / 2;
+    const cy = h / 2;
+    diamond(cx, cy, 270, 270, '#2c5a55');
+    diamond(cx, cy, 240, 240, '#d9b577');
+    diamond(cx, cy, 214, 214, '#7f3527');
+    diamond(cx, cy, 186, 186, '#e3c892');
+    diamond(cx, cy, 160, 160, '#9a4332');
+    // Zigzag stitches around the medallion.
+    ctx.strokeStyle = '#e8d7b0';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const rr = i % 2 === 0 ? 230 : 212;
+      const px = cx + Math.cos(a) * rr;
+      const py = cy + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
     }
+    ctx.stroke();
+    flower(cx, cy, 122, '#e3c892', '#d9b577');
+    for (const [ox, oy] of [
+      [0, -176],
+      [0, 176],
+      [-176, 0],
+      [176, 0],
+    ] as [number, number][]) {
+      flower(cx + ox * 1.28, cy + oy * 1.28, 38, '#d9b577', '#e3c892');
+    }
+    // Subtle woven crosshatch over the whole rug to finish the cloth.
+    ctx.strokeStyle = 'rgba(40, 18, 12, 0.07)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < w; i += 8) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, h);
+      ctx.stroke();
+    }
+  });
+}
+
+export function clockFaceTexture(): THREE.CanvasTexture {
+  return canvasTexture('clockface', 256, 256, (ctx, w, h) => {
+    const c = w / 2;
+    ctx.fillStyle = '#2f2016';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f4ead2';
+    ctx.beginPath();
+    ctx.arc(c, c, 116, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c9a35a';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(c, c, 111, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#2e6b63';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(c, c, 100, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2;
+      const long = i % 5 === 0;
+      const r0 = 100 - (long ? 15 : 8);
+      ctx.strokeStyle = '#2e2921';
+      ctx.lineWidth = long ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
+      ctx.lineTo(c + Math.cos(a) * 95, c + Math.sin(a) * 95);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#2e2921';
+    ctx.font = "700 26px Georgia, 'Times New Roman', serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('12', c, 48);
+    ctx.fillText('3', w - 50, c);
+    ctx.fillText('6', c, h - 48);
+    ctx.fillText('9', 50, c);
+    const hand = (minute: number, len: number, width: number, col: string) => {
+      const a = (minute / 60) * Math.PI * 2 - Math.PI / 2;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(c - Math.cos(a) * 10, c - Math.sin(a) * 10);
+      ctx.lineTo(c + Math.cos(a) * len, c + Math.sin(a) * len);
+      ctx.stroke();
+    };
+    hand(610, 54, 7, '#2e2921');
+    hand(10, 78, 5, '#2e2921');
+    hand(32, 88, 2, '#b2533c');
+    ctx.fillStyle = '#c9a35a';
+    ctx.beginPath();
+    ctx.arc(c, c, 8, 0, Math.PI * 2);
+    ctx.fill();
   });
 }
 

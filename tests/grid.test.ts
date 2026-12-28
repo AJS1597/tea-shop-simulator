@@ -27,14 +27,16 @@ describe('default layout', () => {
     }
   });
 
-  it('rejects a chair with no table and a table with no chair', () => {
+  it('allows a lone chair or table and counts seats only for pairs', () => {
     const state = createInitialState();
     const extraChair = makeItem('x1', 'chair', 'shop', 3, 2);
-    expect(validateLayout(state, [...state.items, extraChair])).toEqual({ ok: false, code: 'chair_no_table' });
+    expect(validateLayout(state, [...state.items, extraChair])).toEqual({ ok: true });
+    expect(seatList(state, [...state.items, extraChair]).length).toBe(4);
     const tableOnly = createInitialState();
     tableOnly.items = tableOnly.items.filter((i) => i.type !== 'chair' && i.type !== 'table');
     tableOnly.items.push(makeItem('t1', 'table', 'shop', 5, 2));
-    expect(validateLayout(tableOnly, tableOnly.items)).toEqual({ ok: false, code: 'table_no_chair' });
+    expect(validateLayout(tableOnly, tableOnly.items)).toEqual({ ok: true });
+    expect(seatList(tableOnly, tableOnly.items).length).toBe(0);
   });
 
   it('rejects blocking the main aisle to the backroom', () => {

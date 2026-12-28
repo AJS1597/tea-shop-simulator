@@ -47,6 +47,7 @@ export type WorldHit =
   | { type: 'cup'; orderId: number }
   | { type: 'sign' }
   | { type: 'tap' }
+  | { type: 'car' }
   | { type: 'pay-item'; unit: number }
   | { type: 'pay-card' }
   | { type: 'pay-cash' }
@@ -142,6 +143,25 @@ function easeOut(t: number): number {
   return 1 - (1 - t) * (1 - t);
 }
 
+interface Pedestrian {
+  group: THREE.Group;
+  rig: CustomerRig | null;
+  colorIndex: number;
+  side: 'near' | 'far';
+  x: number;
+  z: number;
+  dir: number;
+  speed: number;
+  lane: number;
+  mode: 'walk' | 'enter' | 'arrive' | 'hidden';
+  phase: number;
+  facing: number;
+  seed: number;
+  arrivalUid: string | null;
+  doorStage: number;
+  wait: number;
+}
+
 export class World {
   private canvas: HTMLCanvasElement;
   private handlers: WorldHandlers;
@@ -175,6 +195,28 @@ export class World {
   private roomGroup: THREE.Group | null = null;
   private wallsRoot: THREE.Group | null = null;
   private ceilingGroup: THREE.Group | null = null;
+  private roofGroup: THREE.Group | null = null;
+  private carGroup: THREE.Group | null = null;
+  private pedestrianGroup = new THREE.Group();
+  private pedestrians: Pedestrian[] = [];
+  private pendingArrivals = new Map<string, Pedestrian>();
+  private knownCustomerUids = new Set<string>();
+  private outdoorBoxes: { x0: number; x1: number; z0: number; z1: number }[] = [];
+  private outdoorCircles: { x: number; z: number; r: number }[] = [];
+  private steamPuffs: {
+    sprite: THREE.Sprite;
+    age: number;
+    delay: number;
+    life: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    baseX: number;
+    baseY: number;
+    baseZ: number;
+    seed: number;
+  }[] = [];
+  private steamTex: THREE.Texture | null = null;
   private gridGroup: THREE.Group | null = null;
   private expansionMesh: THREE.Mesh | null = null;
   private tapGroup: THREE.Group | null = null;
@@ -240,7 +282,8 @@ export class World {
   private dragDist = 0;
 
   // Title & timing
-  private titleAngle = 0.55;
+  private titleAngle = 0;
+  private titleViewAngle = 0;
   private elapsed = 0;
   private raycaster = new THREE.Raycaster();
   private centerNdc = new THREE.Vector2(0, 0);
@@ -268,7 +311,7 @@ export class World {
     setMaterialAnisotropy(renderer.capabilities.getMaxAnisotropy());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.94;
+    this.renderer.toneMappingExposure = 0.88;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // The scene is mostly static; refresh the sun shadow every second frame instead of every frame.
@@ -281,7 +324,7 @@ export class World {
     this.scene.background = this.hdri.background;
     this.scene.backgroundIntensity = 0.9;
     this.scene.environment = this.hdri.envMap;
-    this.scene.environmentIntensity = 0.28;
+    this.scene.environmentIntensity = 0.34;
     this.scene.fog = new THREE.FogExp2(0xcfd6c8, 0.0066);
 
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.05, 210);
@@ -342,6 +385,8 @@ export class World {
 
     this.buildExterior();
     this.scene.add(this.exteriorGroup);
+    this.initPedestrians();
+    this.scene.add(this.pedestrianGroup);
 
     this.bindEvents();
     this.resize();
@@ -440,15 +485,18 @@ export class World {
       this.fillLight.intensity = planning ? 0.06 : 0.08;
     }
     if (this.wallsRoot) {
-      this.wallsRoot.scale.y = planning ? 0.34 : title ? 0.62 : 1;
+      // Only the planner uses a cut-away view. The title shows the complete shop with its roof.
+      this.wallsRoot.scale.y = planning ? 0.34 : 1;
     }
     // The awning belongs to the cut-away facade, so it compresses with the walls.
     if (this.awningGroup) {
-      this.awningGroup.scale.y = planning ? 0.34 : title ? 0.62 : 1;
+      this.awningGroup.scale.y = planning ? 0.34 : 1;
     }
     // The hanging sign and ceiling are only shown in the walk-around view.
     if (this.signPivot) this.signPivot.visible = this.mode === 'play';
     if (this.ceilingGroup) this.ceilingGroup.visible = this.mode === 'play';
+    // The roof covers the shop in play and on the title screen, and hides in the planner cut-away.
+    if (this.roofGroup) this.roofGroup.visible = this.mode !== 'planner';
     if (this.gridGroup) this.gridGroup.visible = planning;
     if (this.expansionMesh) {
       this.expansionMesh.visible = planning && this.planner.room === 'shop' && !this.core.state.upgrades.shopExpansion;
@@ -536,8 +584,151 @@ export class World {
     return m;
   }
 
+  /**
+   * The player's compact blue five-door hatchback, parked on the street.
+   * It reads as a rally-bred hot hatch (bonnet scoop, roof spoiler, gold wheels) with no badges.
+   */
+  private buildHatchback(x: number, z: number, facing: number): THREE.Group {
+    const c = new THREE.Group();
+    c.position.set(x, -0.032, z);
+    c.rotation.y = facing;
+    const body = '#2f5fa8';
+    const bodyDark = '#244a82';
+    const paintP: Place = {
+      surface: 'paint',
+      mat: { roughness: 0.26, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.15 },
+    };
+    const glassP: Place = {
+      surface: 'ceramic',
+      mat: { roughness: 0.08, metalness: 0.12, envMapIntensity: 1.5 },
+    };
+    const darkP: Place = { surface: 'ceramic', mat: { roughness: 0.78 } };
+    const goldP: Place = {
+      surface: 'metal',
+      mat: { roughness: 0.3, metalness: 0.85, envMapIntensity: 1.1 },
+    };
+
+    // Wheels: fat tyres, gold multi-spoke rims, hubs and dark wheel wells.
+    for (const wx of [-1.26, 1.26] as const) {
+      for (const wz of [-0.77, 0.77] as const) {
+        kcyl(c, 0.37, 0.37, 0.1, '#14181b', wx, 0.36, wz * 0.96, 16, darkP);
+        kcyl(c, 0.33, 0.33, 0.24, '#1b1e21', wx, 0.33, wz, 20, { ...darkP, rx: Math.PI / 2 });
+        kcyl(c, 0.225, 0.225, 0.252, '#20242a', wx, 0.33, wz, 18, { ...darkP, rx: Math.PI / 2 });
+        kcyl(c, 0.205, 0.205, 0.256, '#c9a35a', wx, 0.33, wz, 16, { ...goldP, rx: Math.PI / 2 });
+        const side = Math.sign(wz);
+        for (let i = 0; i < 5; i++) {
+          rbox(c, 0.33, 0.055, 0.02, 0.008, '#d9b577', wx, 0.33, wz + side * 0.13, { ...goldP, rz: (i * Math.PI * 2) / 5 });
+        }
+        kcyl(c, 0.072, 0.072, 0.268, '#2e3338', wx, 0.33, wz, 12, { ...darkP, rx: Math.PI / 2 });
+        kcyl(c, 0.03, 0.03, 0.274, '#cfccc1', wx, 0.33, wz, 8, { ...goldP, rx: Math.PI / 2 });
+      }
+    }
+
+    // Lower body, sills, flared arches and bumpers.
+    rbox(c, 4.0, 0.5, 1.7, 0.12, body, 0, 0.58, 0, paintP);
+    rbox(c, 2.5, 0.11, 0.08, 0.03, '#1d2226', -0.02, 0.27, 0.85, darkP);
+    rbox(c, 2.5, 0.11, 0.08, 0.03, '#1d2226', -0.02, 0.27, -0.85, darkP);
+    for (const wx of [-1.26, 1.26]) {
+      for (const wz of [-0.87, 0.87]) {
+        const flare = rbox(c, 0.98, 0.17, 0.14, 0.055, bodyDark, wx, 0.79, wz, paintP);
+        flare.rotation.x = 0;
+        rbox(c, 1.02, 0.055, 0.12, 0.025, '#1d2226', wx, 0.66, wz, darkP);
+      }
+    }
+    // Front bumper, splitter, grille and lower intake.
+    rbox(c, 0.26, 0.32, 1.68, 0.08, body, 1.92, 0.57, 0, paintP);
+    rbox(c, 0.2, 0.075, 1.58, 0.03, '#1d2226', 1.95, 0.3, 0, darkP);
+    rbox(c, 0.04, 0.15, 0.78, 0.02, '#191d20', 2.04, 0.7, 0, darkP);
+    rbox(c, 0.035, 0.035, 0.72, 0.012, '#c9c6be', 2.065, 0.72, 0, { surface: 'metal' });
+    rbox(c, 0.05, 0.1, 1.02, 0.025, '#191d20', 2.045, 0.42, 0, darkP);
+    // Headlights, amber corners, projector lenses and fog lamps.
+    for (const wz of [-0.56, 0.56]) {
+      rbox(c, 0.07, 0.135, 0.36, 0.025, '#d8e2e6', 2.01, 0.84, wz, { surface: 'ceramic', mat: { emissive: 0xfff2cf, emissiveIntensity: 0.35, roughness: 0.15 } });
+      sph(c, 0.055, '#f7efd6', 2.055, 0.84, wz, 10, 8, { surface: 'ceramic', mat: { emissive: 0xffe9b0, emissiveIntensity: 0.5, roughness: 0.1 } }).scale.set(0.45, 1, 1);
+      rbox(c, 0.06, 0.1, 0.14, 0.02, '#d98a3c', 2.005, 0.83, wz + Math.sign(wz) * 0.34, { surface: 'ceramic', mat: { emissive: 0xc36a22, emissiveIntensity: 0.3, roughness: 0.2 } });
+      kcyl(c, 0.055, 0.055, 0.06, '#1d2226', 2.045, 0.43, wz, 12, { ...darkP, rx: Math.PI / 2 });
+      sph(c, 0.042, '#ffe6a8', 2.075, 0.43, wz, 10, 8, { surface: 'ceramic', mat: { emissive: 0xffd27a, emissiveIntensity: 0.55, roughness: 0.15 } });
+    }
+    // Rear bumper, diffuser, tail lamps, exhaust and plate.
+    rbox(c, 0.2, 0.34, 1.68, 0.08, body, -1.94, 0.57, 0, paintP);
+    rbox(c, 0.16, 0.13, 1.46, 0.03, '#1d2226', -1.97, 0.32, 0, darkP);
+    for (const wz of [-0.56, 0.56]) {
+      rbox(c, 0.06, 0.16, 0.34, 0.03, '#b8392f', -2.02, 0.85, wz, { surface: 'ceramic', mat: { emissive: 0x8a2119, emissiveIntensity: 0.45, roughness: 0.2 } });
+      rbox(c, 0.065, 0.065, 0.18, 0.02, '#e8d9c9', -2.03, 0.88, wz * 0.72, { surface: 'ceramic', mat: { emissive: 0xcaa98c, emissiveIntensity: 0.15, roughness: 0.2 } });
+    }
+    rbox(c, 0.03, 0.12, 0.34, 0.01, '#f1ead8', -2.055, 0.56, 0, { surface: 'paint' });
+    kcyl(c, 0.06, 0.065, 0.2, '#b8b4aa', -2.04, 0.3, -0.48, 14, { ...goldP, rz: Math.PI / 2 });
+    // Rear spoiler over the hatch glass.
+    rbox(c, 0.36, 0.055, 1.42, 0.025, body, -1.52, 1.47, 0, { ...paintP, ...{ rz: 0.18 } });
+    for (const wz of [-0.52, 0.52]) rbox(c, 0.16, 0.1, 0.06, 0.02, bodyDark, -1.44, 1.42, wz, paintP);
+
+    // Cabin: extruded side profile with a steep hatch and raked windscreen.
+    const shape = new THREE.Shape();
+    shape.moveTo(-1.68, 0.82);
+    shape.lineTo(-1.5, 1.34);
+    shape.lineTo(-1.3, 1.42);
+    shape.lineTo(0.16, 1.43);
+    shape.lineTo(0.44, 1.36);
+    shape.lineTo(1.05, 0.84);
+    shape.closePath();
+    const cabinGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: 1.42,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.04,
+      bevelSegments: 2,
+      curveSegments: 4,
+    });
+    const cabin = new THREE.Mesh(cabinGeo, pbrMaterial(body, { surface: 'paint', roughness: 0.26, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.15 }));
+    cabin.position.set(0, 0, -0.71);
+    cabin.castShadow = true;
+    cabin.receiveShadow = true;
+    c.add(cabin);
+
+    // Sloping bonnet with scoop, and roof rails.
+    rbox(c, 1.18, 0.085, 1.56, 0.035, body, 1.34, 0.9, 0, { ...paintP, rz: -0.07 });
+    rbox(c, 0.38, 0.07, 0.36, 0.03, bodyDark, 1.26, 0.985, 0, { ...paintP, rz: -0.07 });
+    rbox(c, 0.26, 0.05, 0.27, 0.012, '#14191c', 1.25, 1.018, 0, { ...darkP, rz: -0.07 });
+    for (const wz of [-0.6, 0.6]) rbox(c, 1.14, 0.035, 0.045, 0.012, '#1d2226', -0.56, 1.48, wz, darkP);
+
+    // Windows: side glass (front and rear doors), windscreen, hatch glass.
+    for (const side of [-1, 1]) {
+      rbox(c, 0.92, 0.29, 0.022, 0.045, '#1a2a31', -0.48, 1.13, side * 0.765, glassP);
+      rbox(c, 0.4, 0.25, 0.022, 0.04, '#1a2a31', -1.22, 1.14, side * 0.765, glassP);
+      rbox(c, 0.055, 0.31, 0.026, 0.012, '#15191c', -0.955, 1.12, side * 0.77, darkP);
+      rbox(c, 0.05, 0.28, 0.026, 0.012, '#15191c', 0.02, 1.12, side * 0.77, darkP);
+      // Door mirrors and handles.
+      rbox(c, 0.17, 0.1, 0.13, 0.035, body, 0.62, 1.01, side * 0.93, paintP);
+      rbox(c, 0.035, 0.075, 0.11, 0.015, '#1a2a31', 0.69, 1.01, side * 0.96, glassP);
+      rbox(c, 0.15, 0.032, 0.025, 0.012, bodyDark, -0.03, 0.9, side * 0.86, paintP);
+      rbox(c, 0.15, 0.032, 0.025, 0.012, bodyDark, -0.78, 0.9, side * 0.86, paintP);
+    }
+    rbox(c, 0.045, 0.86, 1.28, 0.03, '#1a2a31', 0.665, 1.135, 0, { ...glassP, rz: 0.62 });
+    rbox(c, 0.045, 0.54, 1.28, 0.03, '#1a2a31', -1.655, 1.14, 0, { ...glassP, rz: -0.48 });
+    // Rear wiper, tailgate seam, fuel flap and front plate.
+    rbox(c, 0.035, 0.03, 0.4, 0.008, '#121618', -1.7, 1.14, 0, darkP);
+    rbox(c, 0.02, 0.62, 0.025, 0.006, '#1d2f4f', -2.03, 0.62, 0, paintP);
+    kcyl(c, 0.09, 0.09, 0.02, bodyDark, -1.62, 0.68, 0.86, 14, { ...paintP, rx: Math.PI / 2 });
+    rbox(c, 0.03, 0.11, 0.32, 0.01, '#f1ead8', 2.065, 0.55, 0, { surface: 'paint' });
+
+    markShadows(c);
+    // Merge the many small parts into a few material batches, but keep them out of
+    // the exterior bake so the car stays a raycastable, addressable object.
+    bakeStatic(c, 0);
+    c.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.userData.keepSeparate = true;
+    });
+    c.userData.hit = { type: 'car' } as WorldHit;
+    this.addContactShadow(c, 0, 0.04, 0, 2.05, 0.95);
+    return c;
+  }
+
   private buildExterior(): void {
     const g = this.exteriorGroup;
+    this.outdoorBoxes = [];
+    this.outdoorCircles = [];
+    const solidBox = (x0: number, x1: number, z0: number, z1: number) => this.outdoorBoxes.push({ x0, x1, z0, z1 });
+    const solidCircle = (x: number, z: number, r: number) => this.outdoorCircles.push({ x, z, r });
     const OAKC = 0xb9824f;
     const WOODP: Place = { surface: 'wood' };
     const PAINP: Place = { surface: 'paint' };
@@ -654,6 +845,8 @@ export class World {
     };
     flowerBed(-3.8, -1.28, 3.5, 0.36, 2, ['l']);
     flowerBed(0.28, 3.4, 3.5, 0.36, 5, ['r']);
+    solidBox(-3.86, -1.22, 3.16, 3.64);
+    solidBox(0.22, 3.86, 3.16, 3.64);
 
     // Potted topiaries flank the entrance.
     for (const [tx, sc] of [
@@ -680,6 +873,7 @@ export class World {
         }
       }
       g.add(top);
+      solidCircle(tx, 3.36, 0.22 * sc);
       this.addContactShadow(g, tx, 0.02, 3.36, 0.34 * sc, 0.32 * sc);
     }
 
@@ -705,6 +899,7 @@ export class World {
       }
       rbox(sg, 0.68, 0.05, 0.05, 0.018, '#6b432b', 0, 0.94, 0, WOODP);
       g.add(sg);
+      solidCircle(0.98, 3.86, 0.38);
       this.addContactShadow(g, 0.98, 0.012, 3.86, 0.36, 0.3);
     }
 
@@ -781,6 +976,9 @@ export class World {
     tree(-3.35, 4.84, 1.0, true, 2);
     tree(3.0, 4.9, 1.08, false, 3);
     tree(9.85, 4.86, 1.1, false, 4);
+    solidCircle(-6.7, 4.86, 0.36);
+    solidCircle(-3.35, 4.84, 0.34);
+    solidCircle(3.0, 4.9, 0.36);
     tree(10.35, 1.0, 1.42, true, 5);
     tree(9.2, -4.7, 1.22, false, 6);
     tree(-6.5, -3.9, 1.28, false, 7);
@@ -870,6 +1068,9 @@ export class World {
     lamp(8.8, 4.86);
     lamp(-5.7, 4.86);
     lamp(12.9, 4.86);
+    solidCircle(4.25, 4.86, 0.24);
+    solidCircle(-5.7, 4.86, 0.24);
+    solidCircle(8.8, 4.86, 0.24);
 
     // Festoon lights sag between the two café lamps.
     const festoon: [number, number, number][] = [];
@@ -947,6 +1148,8 @@ export class World {
     };
     cafeTable(5.45, 4.35, '#f0e4cc', '#3e8279');
     cafeTable(7.95, 4.35, '#3e8279', '#f0e4cc');
+    solidCircle(5.45, 4.35, 0.56);
+    solidCircle(7.95, 4.35, 0.56);
 
     // --- Upgraded park benches at the far ends of the pavement ---
     for (const bx of [-7.45, 11.35]) {
@@ -961,6 +1164,7 @@ export class World {
       for (let i = 0; i < 3; i++) rbox(bench, 1.32, 0.055, 0.13, 0.02, OAKC, 0, 0.45, -0.1 + i * 0.145, WOODP);
       for (let i = 0; i < 3; i++) rbox(bench, 1.32, 0.12, 0.045, 0.018, OAKC, 0, 0.6 + i * 0.135, -0.245 - i * 0.035, { ...WOODP, rx: -0.2 });
       g.add(bench);
+      solidBox(bx - 0.76, bx + 0.76, 3.9, 4.6);
       this.addContactShadow(g, bx, 0.008, 4.25, 0.78, 0.36);
     }
 
@@ -1054,7 +1258,9 @@ export class World {
       this.addContactShadow(g, x, -0.026, z, 0.95, 0.45);
     };
     car(-7.4, 9.02, '#6f9d92', Math.PI);
-    car(6.1, 6.02, '#c47b62', 0);
+    this.carGroup = this.buildHatchback(6.25, 6.05, 0);
+    g.add(this.carGroup);
+    solidBox(4.1, 8.4, 5.1, 7.0);
     car(13.6, 9.02, '#e3d5b8', Math.PI);
     car(-21.8, 6.02, '#5d7ba3', 0);
     car(23.4, 9.02, '#93a573', Math.PI);
@@ -1974,13 +2180,116 @@ export class World {
     }
   }
 
+  /**
+   * Pitched tiled roof for the shop (and the backroom when owned).
+   * It closes the building from outside, shows on the title screen, and hides in the planner cut-away.
+   */
+  private buildRoofGroup(W: number, backOwned: boolean): THREE.Group {
+    const g = new THREE.Group();
+    const wallTop = SHOP_WALL_H;
+    const tile = pbrMaterial(0x9c5a44, { surface: 'tile' });
+    const tileDark = pbrMaterial(0x7c4534, { surface: 'tile' });
+    const gableWall = pbrMaterial(0xecdcba, { surface: 'plaster', side: THREE.DoubleSide });
+    const RIDGE = '#7a4333';
+    const WOODP: Place = { surface: 'wood' };
+    const TILEP: Place = { surface: 'tile' };
+
+    const gableAlongX = (x0: number, x1: number, z0: number, z1: number, rise: number) => {
+      const over = 0.42;
+      const cx = (x0 + x1) / 2;
+      const cz = (z0 + z1) / 2;
+      const halfD = (z1 - z0) / 2 + over;
+      const slope = Math.hypot(halfD, rise);
+      const ang = Math.atan2(rise, halfD);
+      const span = x1 - x0 + over * 2;
+      for (const sd of [-1, 1]) {
+        const slopeMesh = new THREE.Mesh(new THREE.BoxGeometry(span, 0.14, slope + 0.04), sd > 0 ? tile : tileDark);
+        slopeMesh.rotation.x = sd * ang;
+        slopeMesh.position.set(cx, wallTop + rise / 2 - 0.02, cz + sd * halfD * 0.5);
+        slopeMesh.castShadow = true;
+        slopeMesh.receiveShadow = true;
+        g.add(slopeMesh);
+      }
+      kbox(g, span + 0.04, 0.17, 0.3, RIDGE, cx, wallTop + rise + 0.05, cz, TILEP);
+      // Fascia boards along both eaves and a slim gutter on the street side.
+      for (const sd of [-1, 1]) {
+        kbox(g, span, 0.16, 0.09, 0xf2e8d2, cx, wallTop - 0.01, cz + sd * halfD, WOODP);
+      }
+      // Gable end walls close the roof at both ends.
+      const shape = new THREE.Shape();
+      shape.moveTo(-halfD, 0);
+      shape.lineTo(halfD, 0);
+      shape.lineTo(0, rise);
+      shape.closePath();
+      for (const gx of [x0 - 0.085, x1 + 0.085]) {
+        const end = new THREE.Mesh(new THREE.ShapeGeometry(shape), gableWall);
+        end.rotation.y = Math.PI / 2;
+        end.position.set(gx, wallTop, cz);
+        end.castShadow = true;
+        end.receiveShadow = true;
+        g.add(end);
+      }
+    };
+
+    const gableAlongZ = (x0: number, x1: number, z0: number, z1: number, rise: number) => {
+      const over = 0.34;
+      const cx = (x0 + x1) / 2;
+      const cz = (z0 + z1) / 2;
+      const halfW = (x1 - x0) / 2 + over;
+      const slope = Math.hypot(halfW, rise);
+      const ang = Math.atan2(rise, halfW);
+      const span = z1 - z0;
+      for (const sd of [-1, 1]) {
+        const slopeMesh = new THREE.Mesh(new THREE.BoxGeometry(slope + 0.04, 0.14, span), sd > 0 ? tile : tileDark);
+        slopeMesh.rotation.z = -sd * ang;
+        slopeMesh.position.set(cx + sd * halfW * 0.5, wallTop + rise / 2 - 0.02, cz);
+        slopeMesh.castShadow = true;
+        slopeMesh.receiveShadow = true;
+        g.add(slopeMesh);
+      }
+      kbox(g, 0.3, 0.17, span, RIDGE, cx, wallTop + rise + 0.05, cz, TILEP);
+      for (const sd of [-1, 1]) kbox(g, 0.09, 0.16, span, 0xf2e8d2, cx + sd * halfW, wallTop - 0.01, cz, WOODP);
+      const shape = new THREE.Shape();
+      shape.moveTo(-halfW, 0);
+      shape.lineTo(halfW, 0);
+      shape.lineTo(0, rise);
+      shape.closePath();
+      for (const gz of [z0, z1]) {
+        const end = new THREE.Mesh(new THREE.ShapeGeometry(shape), gableWall);
+        end.position.set(cx, wallTop, gz);
+        end.castShadow = true;
+        end.receiveShadow = true;
+        g.add(end);
+      }
+    };
+
+    gableAlongX(-4, -4 + W, -3, 3, 1.78);
+
+    // Brick chimney with two terracotta pots, set on the rear roof slope.
+    const chx = -4 + W * 0.7;
+    const chz = -1.42;
+    kbox(g, 0.66, 2.1, 0.54, '#b06a52', chx, 4.05, chz, { surface: 'concrete' });
+    kbox(g, 0.78, 0.12, 0.66, '#8f5542', chx, 5.13, chz, { surface: 'concrete' });
+    kbox(g, 0.72, 0.1, 0.6, '#9a5d47', chx, 4.6, chz, { surface: 'concrete' });
+    for (const ox of [-0.16, 0.16]) {
+      lathe(g, [[0.001, 0], [0.11, 0], [0.115, 0.32], [0.15, 0.4], [0.14, 0.44], [0.09, 0.44], [0.08, 0.36], [0.001, 0.34]], '#c47a5a', chx + ox, 5.18, chz, 16, { surface: 'ceramic' });
+    }
+
+    if (backOwned) gableAlongZ(-2, 3, -7, -3.02, 1.42);
+
+    markShadows(g);
+    return g;
+  }
+
   private buildRooms(): void {
     this.disposeGroup(this.roomGroup);
     this.disposeGroup(this.wallsRoot);
     this.disposeGroup(this.ceilingGroup);
+    this.disposeGroup(this.roofGroup);
     this.roomGroup = new THREE.Group();
     this.wallsRoot = new THREE.Group();
     this.ceilingGroup = new THREE.Group();
+    this.roofGroup = null;
     this.tapGroup = null;
     this.signMesh = null;
     this.signPivot = null;
@@ -2289,9 +2598,11 @@ export class World {
     this.dressRoom(this.wallsRoot, this.ceilingGroup, W, backOwned);
     if (expanded) this.dressExpansionFront(this.roomGroup);
 
+    this.roofGroup = this.buildRoofGroup(W, backOwned);
     this.scene.add(this.wallsRoot);
     this.scene.add(this.roomGroup);
     this.scene.add(this.ceilingGroup);
+    this.scene.add(this.roofGroup);
     this.roomSig = `${W}:${backOwned ? 1 : 0}`;
     this.updateRackVisibility();
   }
@@ -2498,6 +2809,14 @@ export class World {
     this.rackSig = '';
     for (const b of this.botVisuals.values()) this.scene.remove(b.group);
     this.botVisuals.clear();
+    // Release any walkers that were bringing in customers from the previous shop.
+    for (const p of this.pendingArrivals.values()) {
+      p.arrivalUid = null;
+      p.doorStage = 0;
+      if (p.mode === 'arrive' || p.mode === 'enter') p.mode = 'walk';
+    }
+    this.pendingArrivals.clear();
+    this.knownCustomerUids.clear();
   }
 
   private placeItemGroup(group: THREE.Group, item: { room: RoomId; x: number; z: number; rot: number; type: ItemType }): void {
@@ -2597,6 +2916,7 @@ export class World {
       { ...opts, steady: !!this.core.state.upgrades.steadyHands },
     );
     this.miniUid = stationUid;
+    this.postfx.reset();
     this.focusUid = stationUid;
     this.focusPose = pose;
     this.focusHoverKey = '';
@@ -2616,10 +2936,80 @@ export class World {
     }
     this.miniUid = null;
     this.endPaymentFocus();
+    this.postfx.reset();
   }
 
   isMiniActive(): boolean {
     return this.mini !== null;
+  }
+
+  /** Release a warm plume of steam from a tea bar's teapot after a successful brew. */
+  brewSteam(barUid: string): void {
+    const item = this.core.itemByUid(barUid);
+    if (!item || item.type !== 'teabar') return;
+    const spout = this.itemLocalToWorld(item, 0.285, 1.17, -0.27);
+    if (!this.steamTex) {
+      this.steamTex = canvasTexture('steam-puff', 64, 64, (ctx, w, h) => {
+        const gr = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        gr.addColorStop(0, 'rgba(255,250,240,0.95)');
+        gr.addColorStop(0.45, 'rgba(255,250,240,0.5)');
+        gr.addColorStop(1, 'rgba(255,250,240,0)');
+        ctx.fillStyle = gr;
+        ctx.fillRect(0, 0, w, h);
+      });
+    }
+    for (let i = 0; i < 18; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.steamTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        color: 0xfff8ee,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.visible = false;
+      sprite.renderOrder = 4;
+      this.scene.add(sprite);
+      this.steamPuffs.push({
+        sprite,
+        age: 0,
+        delay: i * 0.1,
+        life: 1.5 + Math.random() * 0.7,
+        vx: 0.06 + Math.random() * 0.11,
+        vy: 0.3 + Math.random() * 0.14,
+        vz: (Math.random() - 0.5) * 0.07,
+        baseX: spout.x,
+        baseY: spout.y,
+        baseZ: spout.z,
+        seed: Math.random() * 6,
+      });
+    }
+  }
+
+  private updateSteam(dt: number): void {
+    if (this.steamPuffs.length === 0) return;
+    for (let i = this.steamPuffs.length - 1; i >= 0; i--) {
+      const p = this.steamPuffs[i]!;
+      p.age += dt;
+      if (p.age < p.delay) continue;
+      const t = (p.age - p.delay) / p.life;
+      if (t >= 1) {
+        this.scene.remove(p.sprite);
+        (p.sprite.material as THREE.SpriteMaterial).dispose();
+        this.steamPuffs.splice(i, 1);
+        continue;
+      }
+      p.sprite.visible = true;
+      const rise = t * p.vy * 1.8;
+      p.sprite.position.set(
+        p.baseX + t * t * p.vx * 3 + Math.sin(t * 5 + p.seed) * 0.025,
+        p.baseY + rise,
+        p.baseZ + t * p.vz * 2 + Math.sin(t * 4 + p.seed * 1.7) * 0.022,
+      );
+      const sc = 0.075 + t * 0.27;
+      p.sprite.scale.set(sc, sc, 1);
+      (p.sprite.material as THREE.SpriteMaterial).opacity = Math.sin(Math.PI * t) * 0.55;
+    }
   }
 
   miniKey(code: string, down: boolean, repeat: boolean): void {
@@ -3609,6 +3999,12 @@ export class World {
     };
     for (const c of rt.customers) {
       seenCust.add(c.uid);
+      if (!this.knownCustomerUids.has(c.uid)) {
+        this.knownCustomerUids.add(c.uid);
+        // Customers walk in from the street instead of popping in at the door.
+        if (this.mode === 'play' && this.assignWalkerToCustomer(c.uid)) continue;
+      }
+      if (this.pendingArrivals.has(c.uid)) continue;
       const seated = (c.state === 'seated' || c.state === 'drinking') && c.seatKey !== null;
       const seat = seated && c.seatKey ? getSeat(c.seatKey) : undefined;
       let vis = this.customerVisuals.get(c.uid);
@@ -3956,6 +4352,205 @@ export class World {
     this.hadLock = true;
   }
 
+  // ------------------------------------------------------------------
+  // Street life: pedestrians walking past, and customers walking in
+  // ------------------------------------------------------------------
+
+  private initPedestrians(): void {
+    const specs: [Pedestrian['side'], number, number, number][] = [
+      ['near', -6.4, 1, 1.12],
+      ['near', -2.1, -1, 0.96],
+      ['near', 2.4, 1, 1.2],
+      ['near', 6.8, -1, 1.04],
+      ['far', -7.6, 1, 1.1],
+      ['far', -0.4, -1, 0.98],
+      ['far', 7.2, 1, 1.16],
+    ];
+    for (const [side, x, dir, speed] of specs) {
+      this.addPedestrian(side, x, dir, speed);
+    }
+  }
+
+  private addPedestrian(side: Pedestrian['side'], x: number, dir: number, speed: number): Pedestrian {
+    const colorIndex = Math.floor(Math.random() * 8);
+    const group = buildCustomer(colorIndex, false);
+    const lane = Math.random() * 2 - 1;
+    const p: Pedestrian = {
+      group,
+      rig: customerRig(group),
+      colorIndex,
+      side,
+      x,
+      z: 0,
+      dir,
+      speed,
+      lane,
+      mode: 'walk',
+      phase: Math.random() * 6,
+      facing: dir > 0 ? Math.PI / 2 : -Math.PI / 2,
+      seed: Math.random() * 6,
+      arrivalUid: null,
+      doorStage: 0,
+      wait: 0,
+    };
+    p.z = this.pedLaneZ(x, side, lane);
+    group.position.set(p.x, 0, p.z);
+    group.rotation.y = p.facing;
+    this.pedestrianGroup.add(group);
+    this.pedestrians.push(p);
+    return p;
+  }
+
+  private pedLaneZ(x: number, side: Pedestrian['side'], lane: number): number {
+    if (side === 'far') return 10.72 + lane * 0.45;
+    let z = 3.82 + lane * 0.2;
+    // Step around the shop's flower beds and topiaries.
+    if (x > -4.3 && x < 4.05) z = Math.max(z, 3.99);
+    // Go around the pavement chalkboard.
+    if (x > -0.05 && x < 2.0) z = Math.max(z, 4.44);
+    // Detour onto the street edge around the cafe seating.
+    const t = Math.min(1, Math.max(0, (x - 3.7) / 1.15)) * Math.min(1, Math.max(0, (9.35 - x) / 1.15));
+    return Math.max(z, 3.8 + t * 1.95);
+  }
+
+  private assignWalkerToCustomer(uid: string): boolean {
+    const pending = this.pendingArrivals.get(uid);
+    if (pending) return true;
+    let best: Pedestrian | null = null;
+    let bestDist = Infinity;
+    for (const p of this.pedestrians) {
+      if (p.side !== 'near' || p.mode !== 'walk') continue;
+      const d = Math.abs(p.x + 0.5);
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    // If every near walker is busy, send a fresh one in from the far end of the street.
+    if (!best) {
+      best = this.addPedestrian('near', -10.6, 1, 1.35);
+    }
+    best.mode = 'arrive';
+    best.arrivalUid = uid;
+    best.doorStage = 0;
+    best.speed = Math.max(best.speed, 1.35);
+    this.pendingArrivals.set(uid, best);
+    return true;
+  }
+
+  private updatePedestrians(dt: number): void {
+    const rt = this.core.runtime;
+    // Release walkers whose customer left before reaching the door.
+    if (this.pendingArrivals.size > 0) {
+      for (const [uid, p] of [...this.pendingArrivals]) {
+        if (!rt.customers.some((c) => c.uid === uid)) {
+          p.arrivalUid = null;
+          p.doorStage = 0;
+          if (p.mode === 'arrive' || p.mode === 'enter') p.mode = 'walk';
+          this.pendingArrivals.delete(uid);
+        }
+      }
+    }
+    const open = this.core.state.phase === 'open' && this.mode === 'play';
+    for (let i = this.pedestrians.length - 1; i >= 0; i--) {
+      const p = this.pedestrians[i]!;
+      if (p.mode === 'hidden') {
+        p.wait -= dt;
+        if (p.wait <= 0) {
+          p.x = p.dir > 0 ? -10.6 : 10.6;
+          p.z = this.pedLaneZ(p.x, p.side, p.lane);
+          p.mode = 'walk';
+          p.phase = 0;
+          p.group.visible = true;
+        }
+        continue;
+      }
+      let vx = 0;
+      let vz = 0;
+      if (p.mode === 'walk') {
+        vx = p.dir * p.speed;
+        const targetZ = this.pedLaneZ(p.x, p.side, p.lane);
+        let dz = targetZ - p.z;
+        dz = Math.max(-2.4, Math.min(2.4, dz));
+        vz = dz * 5;
+        p.x += vx * dt;
+        p.z += vz * dt;
+        // Walkers on the shop side sometimes turn in through the open door.
+        if (p.side === 'near' && open && Math.abs(p.x + 0.5) < 0.8 && p.z < 4.6) {
+          if (Math.random() < dt * 0.5) {
+            p.mode = 'enter';
+            p.doorStage = 0;
+            p.arrivalUid = null;
+          }
+        }
+        if (p.side === 'near' && (p.x > 10.8 || p.x < -10.8)) {
+          p.x = p.dir > 0 ? -10.8 : 10.8;
+          p.z = this.pedLaneZ(p.x, p.side, p.lane);
+        } else if (p.side === 'far' && (p.x > 22 || p.x < -22)) {
+          p.x = p.dir > 0 ? -22 : 22;
+        }
+      } else {
+        const tx = -0.5;
+        if (p.doorStage === 0) {
+          const tz = 3.66;
+          const dx = tx - p.x;
+          const dz = tz - p.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.1) {
+            p.doorStage = 1;
+          } else {
+            const speed = p.mode === 'arrive' ? Math.max(1.55, p.speed * 1.3) : 1.4;
+            vx = (dx / dist) * speed;
+            vz = (dz / dist) * speed;
+            p.x += vx * dt;
+            p.z += vz * dt;
+          }
+        } else {
+          const tz = 2.56;
+          const dz = tz - p.z;
+          if (dz > -0.08) {
+            // Crossed the threshold: either become the customer inside, or stay a while.
+            if (p.mode === 'arrive' && p.arrivalUid) {
+              this.pendingArrivals.delete(p.arrivalUid);
+              this.pedestrianGroup.remove(p.group);
+              this.pedestrians.splice(i, 1);
+              continue;
+            }
+            p.mode = 'hidden';
+            p.wait = 8 + Math.random() * 12;
+            p.doorStage = 0;
+            p.group.visible = false;
+            continue;
+          }
+          vx = (tx - p.x) * 4;
+          vz = -1.35;
+          p.x += vx * dt;
+          p.z += vz * dt;
+        }
+      }
+      p.group.position.set(p.x, 0, p.z);
+      const speedNow = Math.hypot(vx, vz);
+      if (speedNow > 0.08) {
+        const target = Math.atan2(vx, vz);
+        let diff = target - p.facing;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        p.facing += diff * Math.min(1, dt * 8);
+      }
+      p.group.rotation.y = p.facing;
+      p.phase += speedNow * dt * 5.2;
+      if (p.rig) {
+        const sw = Math.sin(p.phase);
+        p.rig.legL.rotation.x = -sw * 0.5;
+        p.rig.legR.rotation.x = sw * 0.5;
+        p.rig.armL.rotation.x = sw * 0.36;
+        p.rig.armR.rotation.x = -sw * 0.36;
+        p.rig.root.position.y = Math.abs(Math.sin(p.phase)) * 0.022;
+        p.rig.root.rotation.x = 0.05;
+        p.rig.root.rotation.z = Math.sin(p.phase) * 0.02;
+      }
+    }
+  }
+
   private canStand(x: number, z: number): boolean {
     const st = this.core.state;
     const r = 0.24;
@@ -3965,7 +4560,25 @@ export class World {
     const back = st.upgrades.backroomDeed;
     const inBack = back && x >= -2 + r && x <= 3 - r && z >= -7 + r && z <= -3 - r;
     const inDoorway = back && x >= DOOR_X0 + r && x <= DOOR_X1 - r && z >= -3 - r && z <= -3 + r;
-    if (!inShop && !inBack && !inDoorway) return false;
+    // Front entry gap crosses the south wall (opening x -1..0) into the street.
+    const inFrontDoorway = x >= -1 + r && x <= 0 - r && z >= 2.5 && z <= 3.55;
+    // Street area: near pavement, road and far pavement, with invisible walls at the ends.
+    const inStreet = x >= -8.4 + r && x <= 8.4 - r && z >= 3.38 && z <= 11.3 - r;
+    if (!inShop && !inBack && !inDoorway && !inFrontDoorway && !inStreet) return false;
+
+    // Street furniture, flower beds, cafe sets and the parked car are solid.
+    if (z > 3.1) {
+      for (const b of this.outdoorBoxes) {
+        if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return false;
+      }
+      for (const c of this.outdoorCircles) {
+        const dx = x - c.x;
+        const dz = z - c.z;
+        const rr = r + c.r;
+        if (dx * dx + dz * dz < rr * rr) return false;
+      }
+    }
+
     const blocked = blockedCells(st.items);
     // tap cell obstacle
     if (back) blocked.add(blockedKey('backroom', BACK_TAP.x, BACK_TAP.z));
@@ -4036,22 +4649,25 @@ export class World {
         this.camera.rotation.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
       }
     } else if (this.mode === 'title') {
-      const radius = 11.4;
-      const height = 6.0;
-      const cx = 2.3;
-      const cz = -0.6;
-      const x = cx + Math.sin(this.titleAngle) * radius;
-      const z = cz + Math.cos(this.titleAngle) * radius;
+      const radius = 12.9;
+      const height = 6.1;
+      const cx = 0.25;
+      const cz = 0.35;
+      const x = cx + Math.sin(this.titleViewAngle) * radius;
+      const z = cz + Math.cos(this.titleViewAngle) * radius;
       this.camera.position.set(x, height, z);
-      this.camera.lookAt(cx - 0.45, 1.1, cz + 0.25);
+      // Frame the shop to the right of the menu panel.
+      this.camera.lookAt(cx - 1.25, 2.25, cz + 0.2);
     }
   }
 
   private updateTitle(dt: number): void {
     if (this.mode !== 'title') return;
     if (!this.reduceMotion) {
-      this.titleAngle += dt * 0.11;
+      this.titleAngle += dt * 0.075;
     }
+    // Ease the camera through a slow arc across the shopfront so the menu always frames the building.
+    this.titleViewAngle = Math.sin(this.titleAngle) * 0.82;
   }
 
   // ------------------------------------------------------------------
@@ -4074,6 +4690,7 @@ export class World {
     if (this.signMesh) targets.push(this.signMesh);
     if (this.tapGroup) targets.push(this.tapGroup);
     if (this.paymentRoot) targets.push(this.paymentRoot);
+    if (this.carGroup) targets.push(this.carGroup);
     return targets;
   }
 
@@ -4397,6 +5014,8 @@ export class World {
     this.updateTitle(d);
     this.updateFocus(d);
     this.updatePlayer(d);
+    this.updatePedestrians(d);
+    this.updateSteam(d);
     this.sync(false, d);
     this.updatePaymentMotion();
     let activeCamera: THREE.Camera;
@@ -4449,6 +5068,8 @@ export class World {
     this.clearDynamicVisuals();
     this.disposeGroup(this.roomGroup);
     this.disposeGroup(this.exteriorGroup);
+    this.disposeGroup(this.pedestrianGroup);
+    this.disposeGroup(this.roofGroup);
     if (this.gridGroup) this.scene.remove(this.gridGroup);
   }
 }

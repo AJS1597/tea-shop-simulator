@@ -123,6 +123,8 @@ export class Minigame3D {
   private brewPass = 1.22;
   private brewBandHalf = 0.17;
   private brewCoreHalf = 0.055;
+  private brewPuffs: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial; off: number; dx: number; dz: number }[] = [];
+  private steamTex: THREE.Texture | null = null;
 
   constructor(
     scene: THREE.Scene,
@@ -281,8 +283,10 @@ export class Minigame3D {
     this.chopLaneCore = this.addBox(1, 0.004, 0.39, '#c4ee9c', 0.12, 0.9395, 0.07, coreMat);
     if (this.part) {
       const k = this.part.obj;
-      k.rotation.set(0, Math.PI / 2, 0);
-      k.position.set(-0.067, 0.935, 0.25);
+      // Stand the knife upright on its cutting edge, blade pointing left, handle to the right.
+      k.rotation.order = 'YXZ';
+      k.rotation.set(Math.PI / 2, Math.PI, 0);
+      k.position.set(0.115, 0.97, 0.07);
     }
     this.setupChopCut(0);
   }
@@ -315,7 +319,7 @@ export class Minigame3D {
     if (!this.part) return;
     const xStart = -0.05;
     const travel = 0.34;
-    this.part.obj.position.set(xStart - 0.017 + clamp(pos, 0, 1) * travel, 0.935, 0.25);
+    this.part.obj.position.set(xStart + 0.165 + clamp(pos, 0, 1) * travel, 0.97, 0.07);
   }
 
   private chopStrike(): void {
@@ -676,6 +680,62 @@ export class Minigame3D {
       zBoard,
       this.mat('#fff3d6', { emissive: 0xffe6a8, emissiveIntensity: 0.7, roughness: 0.35 }),
     );
+    // Soft steam puffs rise from the teapot spout throughout the brew and during the finish hold.
+    if (!this.steamTex) {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const gr = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        gr.addColorStop(0, 'rgba(255,250,240,0.95)');
+        gr.addColorStop(0.45, 'rgba(255,250,240,0.45)');
+        gr.addColorStop(1, 'rgba(255,250,240,0)');
+        ctx.fillStyle = gr;
+        ctx.fillRect(0, 0, 64, 64);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.steamTex = tex;
+    }
+    for (let i = 0; i < 8; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.steamTex,
+        color: 0xfff8ee,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      this.mats.push(mat);
+      const sprite = new THREE.Sprite(mat);
+      sprite.renderOrder = 3;
+      this.fx.add(sprite);
+      this.brewPuffs.push({
+        sprite,
+        mat,
+        off: i / 8,
+        dx: 0.05 + Math.random() * 0.09,
+        dz: (Math.random() - 0.5) * 0.07,
+      });
+    }
+  }
+
+  private updateBrewSteam(): void {
+    const sx = 0.275;
+    const sy = 1.18;
+    const sz = -0.27;
+    for (const p of this.brewPuffs) {
+      const t = (this.elapsed * 0.42 + p.off) % 1;
+      const rise = t * 0.44;
+      p.sprite.position.set(
+        sx + (t * t - 0.15) * p.dx + Math.sin(t * 6 + p.off * 12) * 0.018,
+        sy + rise,
+        sz + t * p.dz + Math.sin(t * 4.5 + p.off * 9) * 0.02,
+      );
+      const sc = 0.035 + t * 0.09;
+      p.sprite.scale.set(sc, sc, 1);
+      p.mat.opacity = Math.sin(Math.PI * t) * 0.42;
+    }
   }
 
   private brewPos(): number {
@@ -768,6 +828,7 @@ export class Minigame3D {
   update(dt: number): void {
     if (this.disposed || this.doneSent) return;
     this.elapsed += dt;
+    if (this.kind === 'brew') this.updateBrewSteam();
     if (this.phase === 'done') {
       this.doneT += dt;
       if (this.doneT >= FINISH_HOLD) {
@@ -792,6 +853,10 @@ export class Minigame3D {
       this.part = null;
     }
     this.hideVerdict();
+    if (this.steamTex) {
+      this.steamTex.dispose();
+      this.steamTex = null;
+    }
     this.scene.remove(this.root);
     for (const m of this.mats) m.dispose();
     this.mats = [];
