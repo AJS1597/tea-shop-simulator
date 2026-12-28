@@ -924,11 +924,14 @@ export class App {
     const now = performance.now();
     if (this.overlay) {
       this.hudEl.classList.add('is-hidden');
+      this.hudEl.classList.remove('is-focus');
       this.hudSig = '';
       this.hudPromptText = '';
       return;
     }
     this.hudEl.classList.remove('is-hidden');
+    const focus = this.world.isFocusActive();
+    this.hudEl.classList.toggle('is-focus', focus);
     const st = this.core.state;
     const rt = this.core.runtime;
     if (this.localNotice && this.localNotice.until <= now) this.localNotice = null;
@@ -953,7 +956,8 @@ export class App {
     const hit = this.world.getCenterHit();
     const interaction = hit ? this.resolveInteraction(hit) : null;
     const prompt = interaction?.prompt ?? '';
-    this.hudPromptText = prompt;
+    const shownPrompt = focus && prompt ? copy.hud.click(prompt.replace(/^E: /, '')) : prompt;
+    this.hudPromptText = shownPrompt;
 
     let notice = '';
     let tutorialStyle = false;
@@ -964,7 +968,7 @@ export class App {
       const txt = coreNotice ? this.noticeText(coreNotice.key, coreNotice.orderId) : null;
       if (txt) notice = txt;
       else if (this.storageBlocked && now < this.savingNoticeUntil) notice = copy.notices.savingUnavailable;
-      else {
+      else if (!focus) {
         const tut = this.tutorialBanner();
         if (tut) {
           notice = tut;
@@ -973,16 +977,27 @@ export class App {
       }
     }
 
-    const sig = [moneyLine, goal, notice, tutorialStyle ? '1' : '0', prompt, interaction?.blocker ? '1' : '0', held].join('|');
-    if (sig === this.hudSig) return;
-    this.hudSig = sig;
-
-    this.hudEl.innerHTML = `<div class="hud-money">${moneyLine}</div>${
-      goal ? `<div class="hud-goal">${goal}</div>` : ''
-    }${notice ? `<div class="hud-notice${tutorialStyle ? ' is-tutorial' : ''}">${notice}</div>` : ''}
-      <div class="hud-crosshair"></div>
-      ${prompt ? `<div class="hud-prompt${interaction?.blocker ? ' is-blocked' : ''}">${prompt}</div>` : ''}
-      ${held ? `<div class="hud-held">${held}</div>` : ''}`;
+    const sig = [moneyLine, goal, notice, tutorialStyle ? '1' : '0', shownPrompt, interaction?.blocker ? '1' : '0', held, focus ? '1' : '0'].join('|');
+    if (sig !== this.hudSig) {
+      this.hudSig = sig;
+      this.hudEl.innerHTML = `<div class="hud-money"><span class="hud-coin" aria-hidden="true"></span><span>${moneyLine}</span></div>${
+        goal ? `<div class="hud-goal">${goal}</div>` : ''
+      }${notice ? `<div class="hud-notice${tutorialStyle ? ' is-tutorial' : ''}">${notice}</div>` : ''}
+        <div class="hud-crosshair"></div>
+        ${shownPrompt ? `<div class="hud-prompt${focus ? ' is-focus' : ''}${interaction?.blocker ? ' is-blocked' : ''}">${shownPrompt}</div>` : ''}
+        ${focus ? `<div class="hud-focus-tip">${copy.payment.checkoutHint}</div>` : ''}
+        ${held ? `<div class="hud-held">${held}</div>` : ''}`;
+    }
+    if (focus) {
+      const promptEl = this.hudEl.querySelector<HTMLElement>('.hud-prompt.is-focus');
+      const ptr = this.world.getFocusPointer();
+      if (promptEl && ptr) {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        promptEl.style.left = `${Math.max(120, Math.min(vw - 140, ptr.x + 24))}px`;
+        promptEl.style.top = `${Math.max(60, Math.min(vh - 70, ptr.y - 4))}px`;
+      }
+    }
   }
 
   private updateRefill(dt: number): void {

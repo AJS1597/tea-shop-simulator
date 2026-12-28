@@ -15,7 +15,7 @@ export function titleScreen(props: { hasSave: boolean; confirming: boolean }): s
     return Overlay({
       cls: 'is-title',
       label: copy.title,
-      html: `<div class="panel is-title-panel"><h1 class="title-heading">${copy.title}</h1><div class="title-confirm"><p>${copy.titleMenu.confirm}</p><div class="actions-row is-left">${Button({
+      html: `<div class="panel is-title-panel"><div class="title-head"><h1 class="title-heading">${copy.title}</h1><p class="title-tagline">${copy.titleTagline}</p></div><div class="title-confirm"><p>${copy.titleMenu.confirm}</p><div class="actions-row is-left">${Button({
         label: copy.btn.startOver,
         action: 'new-confirm',
         variant: 'primary',
@@ -35,7 +35,7 @@ export function titleScreen(props: { hasSave: boolean; confirming: boolean }): s
   return Overlay({
     cls: 'is-title',
     label: copy.title,
-    html: `<div class="panel is-title-panel"><h1 class="title-heading">${copy.title}</h1>${MenuList(
+    html: `<div class="panel is-title-panel"><div class="title-head"><h1 class="title-heading">${copy.title}</h1><p class="title-tagline">${copy.titleTagline}</p></div>${MenuList(
       items,
       'title-menu',
     )}</div>`,

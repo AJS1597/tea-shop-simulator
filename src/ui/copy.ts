@@ -43,6 +43,7 @@ export function goalLine(tea: number, retail: number): string {
 
 export const copy = {
   title: 'Tea Shop Simulator',
+  titleTagline: 'Brew tea. Serve guests. Grow your shop.',
   savingUnavailable: 'Saving is not available. Progress lasts this session.',
   saved: 'Saved',
 
@@ -357,6 +358,7 @@ export const copy = {
       `Goal: ${tea} ${plural(tea, 'tea order', 'tea orders')} and ${retail} ${plural(retail, 'tea bag sale', 'tea bag sales')} · +$25`,
     goalMet: 'Goal met',
     key: (label: string, key = 'E') => `${key}: ${label}`,
+    click: (label: string) => `Click: ${label}`,
   },
 
   tutorial: {
@@ -587,6 +589,7 @@ export const copy = {
     drawer: [1, 5, 10, 25, 100, 500] as const,
     chooseTip: 'Select change that equals the change due',
     overTip: 'Remove pieces to equal the change due',
+    checkoutHint: 'Click items to scan. Click the card or cash to pay. Esc to close.',
   },
 
   // -------------------------------------------------------------------------

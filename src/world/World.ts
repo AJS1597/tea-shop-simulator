@@ -168,7 +168,18 @@ export class World {
   private payView: PaymentView | null = null;
   private heldPivot: THREE.Group | null = null;
   private heldBase = new THREE.Vector3();
+  private heldSpawnAt = -10;
+  private payDrawer: THREE.Group | null = null;
+  private payDrawerSeen = false;
   private paidFlashes = new Map<string, { total: number; until: number }>();
+  private focusUid: string | null = null;
+  private focusPose: { pos: THREE.Vector3; yaw: number; pitch: number } | null = null;
+  private focusBlend = 0;
+  private focusPointer = { x: 0, y: 0, active: false };
+  private focusHoverKey = '';
+  private focusHoverAt = 0;
+  private focusHoverCache: WorldHit | null = null;
+  private pointerNdc = new THREE.Vector2();
   private payPlaneCache = new Map<string, THREE.PlaneGeometry>();
   private rackSig = '';
   private botVisuals = new Map<string, { group: THREE.Group; kind: string }>();
@@ -329,6 +340,14 @@ export class World {
     this.paymentSig = 'reset';
     this.payView = null;
     this.paidFlashes.clear();
+    this.focusUid = null;
+    this.focusPose = null;
+    this.focusBlend = 0;
+    this.focusHoverCache = null;
+    this.focusHoverKey = '';
+    this.focusPointer.active = false;
+    this.payDrawer = null;
+    this.payDrawerSeen = false;
     this.sync(true);
     this.applyModeVisuals();
     this.postfx.reset();
@@ -336,6 +355,15 @@ export class World {
 
   setMode(mode: WorldMode): void {
     this.mode = mode;
+    if (mode !== 'play') {
+      this.focusUid = null;
+      this.focusPose = null;
+      this.focusBlend = 0;
+      this.focusHoverCache = null;
+      this.focusHoverKey = '';
+      this.focusPointer.active = false;
+      this.canvas.style.cursor = 'default';
+    }
     this.invalidateAim();
     this.shadowTick = 0;
     this.qualityTimer = -2.5;
@@ -2425,6 +2453,90 @@ export class World {
     this.payView = view;
     this.paymentSig = '';
     this.invalidateAim();
+    if (view) {
+      const p = this.core.runtime.payment;
+      if (p) this.beginPaymentFocus(p.cashierUid);
+    } else {
+      this.endPaymentFocus();
+      this.payDrawer = null;
+      this.payDrawerSeen = false;
+    }
+  }
+
+  /** Frame the register from the cashier side and free the cursor for direct clicks. */
+  private beginPaymentFocus(cashierUid: string): void {
+    if (this.focusUid === cashierUid) return;
+    const item = this.core.itemByUid(cashierUid);
+    if (!item || item.type !== 'cashier') return;
+    const pose = this.cashierFocusPose(item);
+    if (!pose) return;
+    this.focusUid = cashierUid;
+    this.focusPose = pose;
+    this.focusHoverKey = '';
+    this.focusHoverCache = null;
+    this.focusPointer.active = false;
+    this.keys.clear();
+    this.exitLock();
+    this.canvas.style.cursor = 'default';
+    this.invalidateAim();
+  }
+
+  private endPaymentFocus(): void {
+    if (!this.focusUid) return;
+    this.focusUid = null;
+    this.focusHoverKey = '';
+    this.focusHoverCache = null;
+    this.focusPointer.active = false;
+    this.canvas.style.cursor = 'default';
+  }
+
+  private cashierFocusPose(item: { room: RoomId; x: number; z: number; rot: number; type: ItemType }): { pos: THREE.Vector3; yaw: number; pitch: number } | null {
+    const { w, d } = footprintSize(item.type, item.rot as 0 | 1 | 2 | 3);
+    const cw = cellWorld(item.room, item.x + (w - 1) / 2, item.z + (d - 1) / 2);
+    const yaw = -item.rot * (Math.PI / 2);
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const local = (lx: number, ly: number, lz: number) =>
+      new THREE.Vector3(cw.x + lx * cos + lz * sin, ly, cw.z - lx * sin + lz * cos);
+    // A fixed, slightly raised checkout view: the register screen, scanned items,
+    // the change dish and the popped-out card or bill all stay in frame.
+    const cam = local(0.02, 1.62, -1.32);
+    const look = local(0.0, 0.93, -0.02);
+    const dx = look.x - cam.x;
+    const dy = look.y - cam.y;
+    const dz = look.z - cam.z;
+    const h = Math.hypot(dx, dz);
+    if (h < 1e-4) return null;
+    return { pos: cam, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, h) };
+  }
+
+  private updateFocus(dt: number): void {
+    if (this.focusUid) {
+      this.focusBlend = Math.min(1, this.focusBlend + dt / 0.3);
+    } else if (this.focusPose) {
+      this.focusBlend = Math.max(0, this.focusBlend - dt / 0.22);
+      if (this.focusBlend <= 0) {
+        this.focusPose = null;
+        this.focusBlend = 0;
+      }
+    }
+  }
+
+  isFocusActive(): boolean {
+    return this.focusUid !== null;
+  }
+
+  getFocusPointer(): { x: number; y: number } | null {
+    return this.focusUid && this.focusPointer.active
+      ? { x: this.focusPointer.x, y: this.focusPointer.y }
+      : null;
+  }
+
+  private updateFocusPointer(clientX: number, clientY: number): void {
+    this.focusPointer.x = clientX;
+    this.focusPointer.y = clientY;
+    this.focusPointer.active = true;
+    this.invalidateAim();
   }
 
   flashRegisterPaid(cashierUid: string, total: number): void {
@@ -2476,20 +2588,29 @@ export class World {
     return sp;
   }
 
-  private payGlowSprite(): THREE.Sprite {
-    const tex = canvasTexture('pay-glow', 128, 128, (ctx, w, h) => {
-      ctx.clearRect(0, 0, w, h);
-      const gr = ctx.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, 62);
-      gr.addColorStop(0, 'rgba(255,236,180,0.78)');
-      gr.addColorStop(0.45, 'rgba(255,224,150,0.3)');
-      gr.addColorStop(1, 'rgba(255,224,150,0)');
+  private payGlowSprite(w: number, h: number): THREE.Sprite {
+    const tex = canvasTexture('pay-glow', 128, 128, (ctx, cw, ch) => {
+      ctx.clearRect(0, 0, cw, ch);
+      const gr = ctx.createRadialGradient(cw / 2, ch / 2, 4, cw / 2, ch / 2, 62);
+      gr.addColorStop(0, 'rgba(255,228,163,0.55)');
+      gr.addColorStop(0.55, 'rgba(255,214,132,0.2)');
+      gr.addColorStop(1, 'rgba(255,214,132,0)');
       ctx.fillStyle = gr;
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(0, 0, cw, ch);
     });
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
     const sp = new THREE.Sprite(mat);
-    sp.scale.set(0.52, 0.36, 1);
-    sp.renderOrder = 3;
+    sp.name = 'pay-glow';
+    sp.scale.set(w, h, 1);
+    sp.userData.glowBase = { w, h };
+    sp.renderOrder = 2;
     return sp;
   }
 
@@ -2873,6 +2994,7 @@ export class World {
       this.paymentRoot = null;
     }
     this.heldPivot = null;
+    this.payDrawer = null;
   }
 
   private syncPayment(rt: GameCore['runtime']): void {
@@ -2905,11 +3027,22 @@ export class World {
       this.paymentRoot = root;
       this.scene.add(root);
       this.heldPivot = (root.getObjectByName('held-pivot') as THREE.Group | undefined) ?? null;
-      if (this.heldPivot) this.heldBase.copy(this.heldPivot.position);
+      if (this.heldPivot) {
+        this.heldBase.copy(this.heldPivot.position);
+        this.heldSpawnAt = this.elapsed;
+      }
     }
   }
 
   private updatePaymentMotion(): void {
+    if (this.payDrawer) {
+      if (this.reduceMotion) {
+        this.payDrawer.position.z = 0;
+      } else {
+        this.payDrawer.position.z += (0 - this.payDrawer.position.z) * 0.2;
+        if (Math.abs(this.payDrawer.position.z) < 0.0005) this.payDrawer.position.z = 0;
+      }
+    }
     if (!this.heldPivot || !this.paymentRoot) return;
     const cam = this.camera.position;
     this.heldPivot.updateWorldMatrix(true, false);
@@ -2918,55 +3051,90 @@ export class World {
     if (this.reduceMotion) {
       this.heldPivot.position.y = this.heldBase.y;
       this.heldPivot.rotation.z = 0;
+      this.heldPivot.scale.setScalar(1);
     } else {
       this.heldPivot.position.y = this.heldBase.y + Math.sin(this.elapsed * 2.4) * 0.012;
       this.heldPivot.rotation.z = Math.sin(this.elapsed * 2.0) * 0.045;
+      // Quick pop-in with a soft overshoot so the new card or bill catches the eye.
+      const age = Math.max(0, this.elapsed - this.heldSpawnAt);
+      const t = Math.min(1, age / 0.3);
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      const ease = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      this.heldPivot.scale.setScalar(0.55 + 0.45 * ease);
+    }
+    const glow = this.heldPivot.getObjectByName('pay-glow') as THREE.Sprite | undefined;
+    if (glow) {
+      const mat = glow.material as THREE.SpriteMaterial;
+      const hovered = this.focusHoverCache?.type === 'pay-card' || this.focusHoverCache?.type === 'pay-cash';
+      const goal = hovered ? 1 : 0.62;
+      mat.opacity += (goal - mat.opacity) * 0.18;
+      const base = glow.userData.glowBase as { w: number; h: number } | undefined;
+      if (base) {
+        const pulse = this.reduceMotion ? 1 : 1 + Math.sin(this.elapsed * 2.2) * 0.025;
+        const beat = hovered ? 1.08 : 1;
+        glow.scale.set(base.w * pulse * beat, base.h * pulse * beat, 1);
+      }
     }
   }
 
   private heldBillPivot(root: THREE.Group, bill: number): void {
     const pivot = new THREE.Group();
     pivot.name = 'held-pivot';
-    // Held clear of the register and printer so the cashier can see and click it.
-    pivot.position.set(-0.34, 1.2, 0.4);
+    // Presented beside the register on the cashier side so the pop-out is in frame.
+    pivot.position.set(-0.28, 1.31, -0.3);
     root.add(pivot);
-    pivot.add(this.payGlowSprite());
     const g = new THREE.Group();
     g.userData.hit = { type: 'pay-cash' } as WorldHit;
     pivot.add(g);
-    rbox(g, 0.31, 0.16, 0.008, 0.006, '#4f7252', 0, 0, 0, { surface: 'paint', cast: false, receive: false });
-    const face = this.payLabelPlane(g, 0.298, 0.148, this.billTexture(bill), 0, 0, 0.006);
+    // Soft halo sits behind the note; it never cuts through the card art.
+    const glow = this.payGlowSprite(0.52, 0.34);
+    glow.position.set(0, 0, -0.028);
+    g.add(glow);
+    rbox(g, 0.36, 0.18, 0.016, 0.008, '#4f7252', 0, 0, 0, { surface: 'paint', cast: false, receive: false });
+    rbox(g, 0.368, 0.188, 0.01, 0.008, '#c9a35a', 0, 0, -0.004, { surface: 'metal', cast: false, receive: false });
+    const face = this.payLabelPlane(g, 0.345, 0.168, this.billTexture(bill), 0, 0, 0.009);
     face.material = screenMaterial(this.billTexture(bill));
   }
 
   private heldCardPivot(root: THREE.Group): void {
     const pivot = new THREE.Group();
     pivot.name = 'held-pivot';
-    // Held clear of the register and printer so the cashier can see and click it.
-    pivot.position.set(-0.34, 1.2, 0.4);
+    // Presented beside the register on the cashier side so the pop-out is in frame.
+    pivot.position.set(-0.28, 1.31, -0.3);
     root.add(pivot);
-    pivot.add(this.payGlowSprite());
     const g = new THREE.Group();
     g.userData.hit = { type: 'pay-card' } as WorldHit;
     pivot.add(g);
-    rbox(g, 0.24, 0.15, 0.012, 0.012, '#16233f', 0, 0, 0, { surface: 'ceramic', cast: false, receive: false });
-    const face = this.payLabelPlane(g, 0.228, 0.142, this.cardFaceTexture(), 0, 0, 0.009);
+    // Soft halo sits behind the card; it never cuts through the card art.
+    const glow = this.payGlowSprite(0.5, 0.32);
+    glow.position.set(0, 0, -0.028);
+    g.add(glow);
+    rbox(g, 0.3, 0.1875, 0.016, 0.014, '#16233f', 0, 0, 0, { surface: 'ceramic', cast: false, receive: false });
+    rbox(g, 0.308, 0.195, 0.01, 0.014, '#c9a35a', 0, 0, -0.004, { surface: 'metal', cast: false, receive: false });
+    const face = this.payLabelPlane(g, 0.285, 0.176, this.cardFaceTexture(), 0, 0, 0.0105);
     face.material = screenMaterial(this.cardFaceTexture());
   }
 
   private buildCashDrawer(root: THREE.Group, p: PaymentRuntime, tray: number[]): void {
     const wood: Place = { surface: 'wood' };
-    // Slid-out drawer under the counter lip, opening toward the cashier (-Z).
-    rbox(root, 0.66, 0.055, 0.29, 0.018, '#3b2c23', 0, 0.685, -0.45, wood);
-    rbox(root, 0.6, 0.012, 0.23, 0.006, '#2e4c40', 0, 0.718, -0.455, { surface: 'fabric', cast: false });
-    rbox(root, 0.012, 0.02, 0.23, 0.004, '#2b211a', -0.1, 0.727, -0.455, wood);
-    rbox(root, 0.012, 0.02, 0.23, 0.004, '#2b211a', 0.1, 0.727, -0.455, wood);
-    rbox(root, 0.58, 0.02, 0.012, 0.004, '#2b211a', 0, 0.727, -0.459, wood);
-    rbox(root, 0.72, 0.19, 0.04, 0.014, '#f0e3cb', 0, 0.665, -0.6, { surface: 'paint' });
-    rbox(root, 0.16, 0.024, 0.022, 0.008, '#c9a45c', 0, 0.665, -0.625, { surface: 'metal' });
-    rbox(root, 0.72, 0.03, 0.06, 0.012, '#c89f62', 0, 0.765, -0.6, wood);
-    rbox(root, 0.03, 0.11, 0.28, 0.008, '#3b2c23', -0.335, 0.7, -0.45, wood);
-    rbox(root, 0.03, 0.11, 0.28, 0.008, '#3b2c23', 0.335, 0.7, -0.45, wood);
+    // The drawer body slides out from under the counter lip toward the cashier (-Z).
+    const dr = new THREE.Group();
+    dr.name = 'cash-drawer';
+    dr.position.z = this.payDrawerSeen ? 0 : 0.24;
+    this.payDrawerSeen = true;
+    this.payDrawer = dr;
+    root.add(dr);
+    rbox(dr, 0.66, 0.055, 0.29, 0.018, '#3b2c23', 0, 0.685, -0.45, wood);
+    rbox(dr, 0.6, 0.012, 0.23, 0.006, '#2e4c40', 0, 0.718, -0.455, { surface: 'fabric', cast: false });
+    rbox(dr, 0.012, 0.02, 0.23, 0.004, '#2b211a', -0.1, 0.727, -0.455, wood);
+    rbox(dr, 0.012, 0.02, 0.23, 0.004, '#2b211a', 0.1, 0.727, -0.455, wood);
+    rbox(dr, 0.58, 0.02, 0.012, 0.004, '#2b211a', 0, 0.727, -0.459, wood);
+    rbox(dr, 0.72, 0.19, 0.04, 0.014, '#f0e3cb', 0, 0.665, -0.6, { surface: 'paint' });
+    rbox(dr, 0.16, 0.024, 0.022, 0.008, '#c9a45c', 0, 0.665, -0.625, { surface: 'metal' });
+    rbox(dr, 0.72, 0.03, 0.06, 0.012, '#c89f62', 0, 0.765, -0.6, wood);
+    rbox(dr, 0.03, 0.11, 0.28, 0.008, '#3b2c23', -0.335, 0.7, -0.45, wood);
+    rbox(dr, 0.03, 0.11, 0.28, 0.008, '#3b2c23', 0.335, 0.7, -0.45, wood);
 
     const slots: [number, number, number, number, string, string][] = [
       [1, -0.2, -0.405, 0.018, '#8f5a3a', '#c98a5f'],
@@ -2980,10 +3148,10 @@ export class World {
     const flatRz = Math.PI;
     for (const [value, x, z, r, dark, light] of slots) {
       if (value === 500) {
-        rbox(root, 0.14, 0.006, 0.065, 0.004, dark, x, 0.731, z, { surface: 'paint', cast: false });
-        rbox(root, 0.115, 0.002, 0.04, 0.002, light, x, 0.735, z, { surface: 'paint', cast: false });
+        rbox(dr, 0.14, 0.006, 0.065, 0.004, dark, x, 0.731, z, { surface: 'paint', cast: false });
+        rbox(dr, 0.115, 0.002, 0.04, 0.002, light, x, 0.735, z, { surface: 'paint', cast: false });
         const lbl = this.payLabelPlane(
-          root,
+          dr,
           0.07,
           0.028,
           textTexture(copy.payment.key(500), { w: 128, h: 56, bg: '#f4ead4', fg: '#3c6e4e', size: 34, bold: true, border: '#b89b64' }),
@@ -2996,12 +3164,12 @@ export class World {
         );
         lbl.userData.noShadow = true;
       } else {
-        kcyl(root, r, r, 0.008, dark, x, 0.729, z, 20, { surface: 'metal', mat: { metalness: 0.75, roughness: 0.34 }, cast: false });
-        kcyl(root, r * 0.72, r * 0.72, 0.002, light, x, 0.734, z, 20, { surface: 'metal', mat: { metalness: 0.7, roughness: 0.3 }, cast: false });
+        kcyl(dr, r, r, 0.008, dark, x, 0.729, z, 20, { surface: 'metal', mat: { metalness: 0.75, roughness: 0.34 }, cast: false });
+        kcyl(dr, r * 0.72, r * 0.72, 0.002, light, x, 0.734, z, 20, { surface: 'metal', mat: { metalness: 0.7, roughness: 0.3 }, cast: false });
       }
       const label = copy.payment.key(value);
       const tag = this.payLabelPlane(
-        root,
+        dr,
         0.07,
         0.028,
         textTexture(label, { w: 128, h: 56, bg: '#f4ead4', fg: '#2e2921', size: 34, bold: true, border: '#b89b64' }),
@@ -3013,7 +3181,7 @@ export class World {
         flatRz,
       );
       tag.userData.noShadow = true;
-      const hit = kbox(root, 0.175, 0.03, 0.088, hitMat, x, 0.758, z, { cast: false, receive: false, noShadow: true });
+      const hit = kbox(dr, 0.175, 0.03, 0.088, hitMat, x, 0.758, z, { cast: false, receive: false, noShadow: true });
       hit.userData.hit = { type: 'pay-change', value } as WorldHit;
     }
 
@@ -3510,7 +3678,7 @@ export class World {
   }
 
   requestLock(): void {
-    if (this.mode !== 'play' || !this.inputEnabled || this.locked || this.lockFailed) return;
+    if (this.mode !== 'play' || !this.inputEnabled || this.locked || this.lockFailed || this.focusUid) return;
     try {
       const anyCanvas = this.canvas as HTMLCanvasElement & { requestPointerLock?: () => void | Promise<void> };
       if (typeof anyCanvas.requestPointerLock !== 'function') {
@@ -3579,7 +3747,7 @@ export class World {
   }
 
   private updatePlayer(dt: number): void {
-    if (this.mode !== 'play' || !this.inputEnabled) return;
+    if (this.mode !== 'play' || !this.inputEnabled || this.focusUid) return;
     let forward = 0;
     let strafe = 0;
     if (this.keys.has('KeyW')) forward += 1;
@@ -3605,8 +3773,24 @@ export class World {
 
   private applyPlayerCamera(): void {
     if (this.mode === 'play') {
-      this.camera.position.set(this.player.x, 1.62, this.player.z);
-      this.camera.rotation.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
+      if (this.focusPose && this.focusBlend > 0) {
+        const t = this.focusBlend;
+        const k = t * t * (3 - 2 * t);
+        const x = this.player.x + (this.focusPose.pos.x - this.player.x) * k;
+        const y = 1.62 + (this.focusPose.pos.y - 1.62) * k;
+        const z = this.player.z + (this.focusPose.pos.z - this.player.z) * k;
+        const dyaw = Math.atan2(
+          Math.sin(this.focusPose.yaw - this.player.yaw),
+          Math.cos(this.focusPose.yaw - this.player.yaw),
+        );
+        const yaw = this.player.yaw + dyaw * k;
+        const pitch = this.player.pitch + (this.focusPose.pitch - this.player.pitch) * k;
+        this.camera.position.set(x, y, z);
+        this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      } else {
+        this.camera.position.set(this.player.x, 1.62, this.player.z);
+        this.camera.rotation.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
+      }
     } else if (this.mode === 'title') {
       const radius = 11.4;
       const height = 6.0;
@@ -3633,13 +3817,11 @@ export class World {
   invalidateAim(): void {
     this.centerHitKey = '';
     this.centerHitCache = null;
+    this.focusHoverKey = '';
+    this.focusHoverCache = null;
   }
 
-  getCenterHit(): WorldHit | null {
-    if (this.mode !== 'play') return null;
-    const now = performance.now();
-    const key = `${this.player.x.toFixed(2)}|${this.player.z.toFixed(2)}|${this.player.yaw.toFixed(3)}|${this.player.pitch.toFixed(3)}|${this.inputEnabled ? 1 : 0}`;
-    if (key === this.centerHitKey && now - this.centerHitAt < 70) return this.centerHitCache;
+  private hitTargets(): THREE.Object3D[] {
     const targets: THREE.Object3D[] = [];
     for (const v of this.itemVisuals.values()) if (v.group.visible) targets.push(v.group);
     for (const v of this.customerVisuals.values()) targets.push(v.group);
@@ -3648,23 +3830,60 @@ export class World {
     if (this.signMesh) targets.push(this.signMesh);
     if (this.tapGroup) targets.push(this.tapGroup);
     if (this.paymentRoot) targets.push(this.paymentRoot);
-    this.raycaster.setFromCamera(this.centerNdc, this.camera);
-    this.raycaster.far = 2.95;
-    let found: WorldHit | null = null;
-    const hits = this.raycaster.intersectObjects(targets, true);
+    return targets;
+  }
+
+  private hitFromHits(hits: THREE.Intersection[], far: number): WorldHit | null {
     for (const h of hits) {
-      if (h.distance > 2.95) continue;
+      if (h.distance > far) continue;
       let o: THREE.Object3D | null = h.object;
       while (o) {
         const hit = o.userData.hit as WorldHit | undefined;
-        if (hit) {
-          found = hit;
-          break;
-        }
+        if (hit) return hit;
         o = o.parent;
       }
-      if (found) break;
     }
+    return null;
+  }
+
+  private pickAtClient(clientX: number, clientY: number, far: number): WorldHit | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    this.pointerNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    this.raycaster.far = far;
+    return this.hitFromHits(this.raycaster.intersectObjects(this.hitTargets(), true), far);
+  }
+
+  private getFocusHit(): WorldHit | null {
+    if (!this.focusPointer.active) {
+      this.canvas.style.cursor = 'default';
+      return null;
+    }
+    if (this.focusBlend < 0.85) return null;
+    const now = performance.now();
+    const key = `${Math.round(this.focusPointer.x)}:${Math.round(this.focusPointer.y)}|${this.paymentSig}`;
+    if (key === this.focusHoverKey && now - this.focusHoverAt < 50) return this.focusHoverCache;
+    const hit = this.pickAtClient(this.focusPointer.x, this.focusPointer.y, 4.5);
+    this.focusHoverKey = key;
+    this.focusHoverAt = now;
+    this.focusHoverCache = hit;
+    this.canvas.style.cursor = hit && hit.type.startsWith('pay-') ? 'pointer' : 'default';
+    return hit;
+  }
+
+  getCenterHit(): WorldHit | null {
+    if (this.mode !== 'play') return null;
+    if (this.focusUid) return this.getFocusHit();
+    const now = performance.now();
+    const key = `${this.player.x.toFixed(2)}|${this.player.z.toFixed(2)}|${this.player.yaw.toFixed(3)}|${this.player.pitch.toFixed(3)}|${this.inputEnabled ? 1 : 0}`;
+    if (key === this.centerHitKey && now - this.centerHitAt < 70) return this.centerHitCache;
+    this.raycaster.setFromCamera(this.centerNdc, this.camera);
+    this.raycaster.far = 2.95;
+    const found = this.hitFromHits(this.raycaster.intersectObjects(this.hitTargets(), true), 2.95);
     this.centerHitKey = key;
     this.centerHitAt = now;
     this.centerHitCache = found;
@@ -3755,6 +3974,13 @@ export class World {
         return;
       }
       if (this.mode !== 'play' || !this.inputEnabled) return;
+      if (this.focusUid) {
+        if (e.button === 0) {
+          this.updateFocusPointer(e.clientX, e.clientY);
+          this.handlers.onInteract();
+        }
+        return;
+      }
       if (e.button === 0) {
         if (this.locked || this.lockFailed) {
           this.handlers.onInteract();
@@ -3795,6 +4021,10 @@ export class World {
         return;
       }
       if (this.mode !== 'play' || !this.inputEnabled) return;
+      if (this.focusUid) {
+        this.updateFocusPointer(e.clientX, e.clientY);
+        return;
+      }
       if (this.locked) {
         this.applyLook(e.movementX || 0, e.movementY || 0);
         return;
@@ -3879,6 +4109,7 @@ export class World {
   }
 
   private applyLook(dx: number, dy: number): void {
+    if (this.focusUid) return;
     const sens = 0.0021 * (this.core.state.settings.sensitivity || 1);
     this.player.yaw -= dx * sens;
     this.player.pitch -= dy * sens;
@@ -3909,6 +4140,7 @@ export class World {
     this.elapsed += d;
     this.reduceMotion = this.core.state.settings.reduceMotion;
     this.updateTitle(d);
+    this.updateFocus(d);
     this.updatePlayer(d);
     this.sync(false);
     this.updatePaymentMotion();

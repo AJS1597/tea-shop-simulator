@@ -324,65 +324,115 @@ function buildTeaBar(g: THREE.Group, item: PlacedItem): void {
 
 function buildCashier(g: THREE.Group, item: PlacedItem): void {
   g.add(blobShadow(0.95, 0.8, 0.62));
-  rbox(g, 0.84, 0.08, 0.58, 0.022, TEAL_D, 0, 0.05, 0, P);
+  // Counter body: dark plinth, cream cabinet, oak corner posts and brass feet.
+  rbox(g, 0.84, 0.09, 0.58, 0.022, TEAL_D, 0, 0.055, 0, P);
   rbox(g, 0.86, 0.84, 0.64, 0.04, CREAM, 0, 0.46, 0, P);
   for (const x of [-0.41, 0.41]) {
     rbox(g, 0.06, 0.86, 0.68, 0.018, OAK, x, 0.47, 0, WM);
     for (const z of [-0.27, 0.27]) rbox(g, 0.09, 0.07, 0.09, 0.014, BRASS, x, 0.055, z, M);
   }
-  // Drawer and cabinet door.
+  // Customer face (south): drawer, cabinet door and brass pull.
   rbox(g, 0.7, 0.2, 0.04, 0.018, CREAM_L, 0, 0.66, 0.315, P);
+  rbox(g, 0.56, 0.12, 0.016, 0.008, '#e3d4b6', 0, 0.66, 0.337, P);
   rbox(g, 0.24, 0.02, 0.03, 0.008, BRASS, 0, 0.66, 0.35, M);
   rbox(g, 0.7, 0.45, 0.04, 0.022, CREAM_L, 0, 0.34, 0.315, P);
   rbox(g, 0.56, 0.31, 0.018, 0.016, '#dcc9a5', 0, 0.34, 0.34, P);
   sph(g, 0.026, BRASS, 0.25, 0.4, 0.365, 12, 10, M);
+  // Cashier face (north): two framed cupboard doors with brass knobs.
+  for (const x of [-0.2, 0.2]) {
+    rbox(g, 0.36, 0.52, 0.026, 0.018, CREAM_L, x, 0.42, -0.325, P);
+    rbox(g, 0.27, 0.4, 0.014, 0.012, '#dcc9a5', x, 0.42, -0.343, P);
+    sph(g, 0.02, BRASS, x < 0 ? -0.045 : 0.045, 0.42, -0.358, 10, 8, M);
+  }
+  rbox(g, 0.7, 0.035, 0.03, 0.01, OAK, 0, 0.735, -0.33, W);
+  // Counter top: oak slab, lighter top and a brass inlay border.
   rbox(g, 0.95, 0.075, 0.74, 0.024, OAK_L, 0, 0.905, 0, WM);
   rbox(g, 0.91, 0.02, 0.7, 0.008, OAK, 0, 0.95, 0, W);
   box(g, 0.9, 0.016, 0.012, BRASS, 0, 0.9, 0.373, M);
+  box(g, 0.9, 0.016, 0.012, BRASS, 0, 0.9, -0.373, M);
+  for (const x of [-0.43, 0.43]) rbox(g, 0.008, 0.004, 0.62, 0.002, BRASS, x, 0.961, 0, M);
+  for (const z of [-0.31, 0.31]) rbox(g, 0.84, 0.004, 0.008, 0.002, BRASS, 0, 0.961, z, M);
 
-  // Register terminal.
+  // Register terminal, grounded on the counter top at y 0.96.
   const r = new THREE.Group();
   r.position.set(0.1, 0.96, -0.04);
-  rbox(r, 0.38, 0.08, 0.28, 0.02, CHAR, 0, 0.045, 0, P);
-  rbox(r, 0.3, 0.018, 0.2, 0.008, '#4b565b', 0, 0.092, 0.02, P);
+  g.add(r);
+  rbox(r, 0.4, 0.08, 0.3, 0.022, CHAR, 0, 0.04, 0, P);
+  rbox(r, 0.36, 0.014, 0.26, 0.01, '#394246', 0, 0.086, 0, P);
+  rbox(r, 0.31, 0.008, 0.21, 0.006, '#4b565b', 0, 0.096, 0.015, P);
+  rbox(r, 0.36, 0.014, 0.01, 0.004, BRASS, 0, 0.04, -0.152, M);
+  rbox(r, 0.36, 0.014, 0.01, 0.004, BRASS, 0, 0.04, 0.152, M);
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 5; col++) {
-      const kc = row === 2 && col === 4 ? COPPER : row === 0 && col === 0 ? '#e0b85a' : '#d9d5c8';
-      rbox(r, 0.036, 0.012, 0.036, 0.006, kc, -0.1 + col * 0.05, 0.106, -0.035 + row * 0.05, P);
+      const kc = row === 2 && col === 4 ? COPPER : row === 0 && col === 0 ? '#e0b85a' : row === 0 && col === 4 ? TEAL_L : '#d9d5c8';
+      rbox(r, 0.038, 0.014, 0.038, 0.008, kc, -0.1 + col * 0.05, 0.106, -0.032 + row * 0.048, P);
     }
   }
-  rbox(r, 0.075, 0.13, 0.07, 0.015, CHAR, 0, 0.12, -0.08, P);
+  // Stand with a brass collar under the display head.
+  rbox(r, 0.085, 0.14, 0.075, 0.02, CHAR, 0, 0.15, -0.075, P);
+  rbox(r, 0.1, 0.018, 0.09, 0.008, BRASS, 0, 0.224, -0.075, M);
   const head = new THREE.Group();
   head.position.set(0, 0.255, -0.045);
   head.rotation.x = 0.22;
-  rbox(head, 0.39, 0.27, 0.055, 0.022, CHAR, 0, 0, 0, P);
-  rbox(head, 0.35, 0.23, 0.012, 0.014, '#15191b', 0, 0, -0.029, P);
+  rbox(head, 0.4, 0.28, 0.055, 0.022, CHAR, 0, 0, 0, P);
+  rbox(head, 0.36, 0.24, 0.012, 0.014, '#15191b', 0, 0, -0.029, P);
+  // Brass bezel around the live screen plane.
+  rbox(head, 0.384, 0.012, 0.012, 0.005, BRASS, 0, 0.128, -0.032, M);
+  rbox(head, 0.384, 0.012, 0.012, 0.005, BRASS, 0, -0.128, -0.032, M);
+  rbox(head, 0.012, 0.24, 0.012, 0.005, BRASS, -0.186, 0, -0.032, M);
+  rbox(head, 0.012, 0.24, 0.012, 0.005, BRASS, 0.186, 0, -0.032, M);
   const tex = item.modules.autoCashier
     ? textTexture(copy.world3d.auto, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 })
     : textTexture(copy.world3d.pay, { bg: '#f6ecd8', fg: '#3a3127', size: 64 });
   // The register screen faces the cashier, not the customer queue.
   screenPlane(head, tex, 0.3, 0.18, 0, 0, -0.036, 0, Math.PI);
-  rbox(head, 0.41, 0.03, 0.062, 0.012, BRASS, 0, 0.145, 0, M);
+  rbox(head, 0.42, 0.03, 0.064, 0.012, BRASS, 0, 0.152, 0, M);
+  sph(head, 0.007, '#8fe3b0', 0.17, 0.152, -0.03, 8, 6, { ...P, mat: { emissive: 0x2f8f55, emissiveIntensity: 0.8 } });
+  // Back of the display faces the customer: vent slats and a small brass plate.
+  for (let i = 0; i < 3; i++) rbox(head, 0.22, 0.012, 0.008, 0.004, '#3a4448', 0, -0.055 + i * 0.05, 0.031, P);
+  rbox(head, 0.12, 0.022, 0.008, 0.005, BRASS, 0, 0.095, 0.031, M);
   r.add(head);
-  // Receipt printer.
-  rbox(r, 0.18, 0.13, 0.18, 0.02, IRON, -0.26, 0.11, -0.07, P);
-  rbox(r, 0.12, 0.01, 0.07, 0.004, '#1c2225', -0.26, 0.18, -0.04, P);
-  const paper = box(r, 0.11, 0.008, 0.085, '#fbf6e8', -0.26, 0.188, 0.0, { ...P, rx: -0.2 });
+
+  // Card reader on the counter, to the cashier's right.
+  const card = new THREE.Group();
+  card.position.set(-0.34, 0.96, 0.21);
+  card.rotation.y = -0.22;
+  g.add(card);
+  rbox(card, 0.18, 0.03, 0.23, 0.014, '#1f4b46', 0, 0.015, 0, P);
+  rbox(card, 0.16, 0.04, 0.105, 0.012, TEAL_D, 0, 0.05, 0.062, P);
+  for (let i = 0; i < 3; i++) {
+    rbox(card, 0.04, 0.012, 0.03, 0.006, i === 2 ? COPPER : '#e4dccb', -0.05 + i * 0.05, 0.076, 0.075, P);
+  }
+  cyl(card, 0.03, 0.03, 0.006, '#234f49', 0, 0.073, 0.005, 16, P);
+  ring(card, 0.02, 0.003, '#8fd6c8', 0, 0.077, 0.005, { ...P, mat: { emissive: 0x2a6b61, emissiveIntensity: 0.5 } }, 6, 16);
+  const crHead = new THREE.Group();
+  crHead.position.set(0, 0.085, -0.035);
+  crHead.rotation.set(0.55, Math.PI, 0);
+  card.add(crHead);
+  rbox(crHead, 0.17, 0.125, 0.032, 0.014, TEAL_D, 0, 0, 0, P);
+  screenPlane(crHead, textTexture(copy.world3d.pay, { bg: '#12332f', fg: '#c6e9df', size: 64 }), 0.135, 0.085, 0, 0.016, 0.017);
+  rbox(crHead, 0.145, 0.008, 0.006, 0.003, BRASS, 0, -0.05, 0.017, M);
+
+  // Receipt printer on the counter, to the cashier's left, with a curled slip.
+  const pr = new THREE.Group();
+  pr.position.set(0.38, 0.96, 0.2);
+  pr.rotation.y = 0.1;
+  g.add(pr);
+  rbox(pr, 0.14, 0.105, 0.17, 0.024, IRON, 0, 0.0525, 0, P);
+  rbox(pr, 0.13, 0.028, 0.155, 0.012, '#566268', 0, 0.112, 0.004, P);
+  rbox(pr, 0.1, 0.01, 0.026, 0.005, '#15191b', 0, 0.127, -0.032, P);
+  const paper = box(pr, 0.085, 0.14, 0.003, '#fbf6e8', 0, 0.188, -0.012, { ...P, rx: 0.3 });
   paper.userData.noShadow = true;
-  // Card reader with angled screen and keypad.
-  rbox(r, 0.09, 0.025, 0.09, 0.012, TEAL_D, -0.29, 0.1, 0.19, P);
-  rbox(r, 0.16, 0.045, 0.2, 0.018, TEAL_D, -0.29, 0.14, 0.19, P);
-  rbox(r, 0.13, 0.012, 0.14, 0.006, '#3f4b4e', -0.29, 0.168, 0.19, P);
-  rbox(r, 0.11, 0.006, 0.055, 0.003, '#c6e4dc', -0.29, 0.176, 0.155, { ...P, mat: { emissive: 0x355f58, emissiveIntensity: 0.4 } });
-  for (let i = 0; i < 3; i++) rbox(r, 0.024, 0.006, 0.024, 0.004, '#d9d5c8', -0.315 + i * 0.026, 0.176, 0.215, P);
-  // Brass service bell.
-  lathe(r, [[0.001, 0], [0.055, 0], [0.06, 0.01], [0.05, 0.045], [0.03, 0.06], [0.01, 0.067], [0.001, 0.067]], BRASS, 0.26, 0.097, 0.24, 18, M);
-  sph(r, 0.015, BRASS, 0.26, 0.17, 0.24, 10, 8, M);
-  // Small cup and pencil pot, set safely back from the counter edge.
-  addCup(r, 0.26, 0.095, -0.17, { scale: 0.55, saucer: false });
-  const cup2 = cyl(r, 0.022, 0.018, 0.045, PORCELAIN, 0.26, 0.14, -0.17, 12, C);
-  void cup2;
-  g.add(r);
+  for (const [w, y, x] of [[0.055, 0.035, 0], [0.04, 0.015, -0.007], [0.05, -0.008, 0]] as const) {
+    box(paper, w, 0.005, 0.002, '#8a7f6b', x, y, 0.0022, P).userData.noShadow = true;
+  }
+  sph(pr, 0.006, '#7be0a0', 0.055, 0.06, -0.088, 8, 6, { ...P, mat: { emissive: 0x2f8f55, emissiveIntensity: 0.8 } });
+  rbox(pr, 0.028, 0.01, 0.008, 0.003, '#d9d5c8', -0.045, 0.06, -0.088, P);
+
+  // A cup on a saucer beside the register and a small brass bell in the corner.
+  addCup(g, 0.38, 0.96, -0.02, { scale: 0.55, rot: 0.7 });
+  lathe(g, [[0.001, 0], [0.04, 0], [0.044, 0.008], [0.036, 0.034], [0.022, 0.045], [0.008, 0.05], [0.001, 0.05]], BRASS, -0.39, 0.96, -0.29, 16, M);
+  sph(g, 0.011, BRASS, -0.39, 1.015, -0.29, 8, 6, M);
 
   if (item.modules.autoCashier) {
     rbox(g, 0.32, 0.2, 0.035, 0.02, CHAR, -0.02, 0.47, 0.34, P);
