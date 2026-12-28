@@ -172,7 +172,7 @@ function buildHair(g: THREE.Group, o: Outfit): void {
       cuff.rotation.x = -0.07;
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * Math.PI * 2;
-        tube(g, [[Math.cos(a) * 0.207, 1.28, Math.sin(a) * 0.207 - 0.02], [Math.cos(a) * 0.199, 1.39, Math.sin(a) * 0.199 - 0.015]], 0.009, wool, { surface: 'fabric' }, 6, 5);
+        tube(g, [[Math.cos(a) * 0.207, 1.278, Math.sin(a) * 0.207 - 0.02], [Math.cos(a) * 0.203, 1.345, Math.sin(a) * 0.203 - 0.017]], 0.008, wool, { surface: 'fabric' }, 6, 5);
       }
       sph(g, 0.055, wool, 0, 1.475, -0.02, 12, 8, { surface: 'fabric' });
       // Short fringe showing under the hat.
@@ -216,16 +216,16 @@ function buildFace(g: THREE.Group, o: Outfit): void {
   // Eyes: warm whites, coloured irises, pupils and a bright catchlight.
   const irisColor = ['#5b7c53', '#6d4a33', '#4e7f8c', '#6b8a3f', '#5a4635', '#3c7780', '#4a362b', '#557f6b'][OUTFITS.indexOf(o) % 8] ?? '#5b7c53';
   for (const s of [-1, 1]) {
-    const sc = sph(g, 1, '#fff8ec', s * 0.069, 1.22, 0.15, 12, 10, { surface: 'ceramic', mat: { roughness: 0.18, clearcoat: 0.6, envMapIntensity: 1.2 } });
-    sc.scale.set(0.041, 0.05, 0.026);
-    const iris = sph(g, 1, irisColor, s * 0.069, 1.218, 0.169, 12, 10, { surface: 'ceramic', mat: { roughness: 0.12, clearcoat: 0.8 } });
-    iris.scale.set(0.027, 0.034, 0.015);
-    const pupil = sph(g, 1, '#181412', s * 0.069, 1.218, 0.179, 10, 8, { surface: 'ceramic' });
-    pupil.scale.set(0.016, 0.022, 0.008);
-    sph(g, 0.0095, '#ffffff', s * 0.069 - 0.008, 1.231, 0.186, 10, 8, { ...PLACE_GLOW });
-    sph(g, 0.005, '#ffffff', s * 0.069 + 0.009, 1.21, 0.185, 8, 6, { ...PLACE_GLOW });
+    const sc = sph(g, 1, '#fff8ec', s * 0.069, 1.22, 0.145, 12, 10, { surface: 'ceramic', mat: { roughness: 0.18, clearcoat: 0.6, envMapIntensity: 1.2 } });
+    sc.scale.set(0.041, 0.05, 0.021);
+    const iris = sph(g, 1, irisColor, s * 0.069, 1.218, 0.161, 12, 10, { surface: 'ceramic', mat: { roughness: 0.12, clearcoat: 0.8 } });
+    iris.scale.set(0.027, 0.034, 0.013);
+    const pupil = sph(g, 1, '#181412', s * 0.069, 1.218, 0.17, 10, 8, { surface: 'ceramic' });
+    pupil.scale.set(0.016, 0.022, 0.007);
+    sph(g, 0.0095, '#ffffff', s * 0.069 - 0.008, 1.231, 0.1765, 10, 8, { ...PLACE_GLOW });
+    sph(g, 0.005, '#ffffff', s * 0.069 + 0.009, 1.21, 0.1755, 8, 6, { ...PLACE_GLOW });
     // Upper lash line gives the eyes definition.
-    const lash = tube(g, [[s * 0.069 - 0.036, 1.242, 0.158], [s * 0.069, 1.256, 0.17], [s * 0.069 + 0.036, 1.244, 0.158]], 0.0065, INK, { surface: 'fabric' }, 10, 5);
+    const lash = tube(g, [[s * 0.069 - 0.036, 1.242, 0.15], [s * 0.069, 1.256, 0.162], [s * 0.069 + 0.036, 1.244, 0.15]], 0.0065, INK, { surface: 'fabric' }, 10, 5);
     void lash;
     // Eyebrows.
     const brow = rbox(g, 0.064, 0.014, 0.025, 0.007, o.hair, s * 0.068, 1.282, 0.16, { surface: 'fabric' });
@@ -277,33 +277,44 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
   const hasSkirt = o.skirt !== null;
   const legColor = hasSkirt ? o.skin : o.legs;
 
+  // Standing customers use a rig: the upper body sits in one group and each
+  // leg and arm hangs from its own hip or shoulder pivot for the walk cycle.
+  const rig = new THREE.Group();
+  rig.name = 'rig';
+  if (!seated) g.add(rig);
+  const legGroups: THREE.Group[] = [];
+  const armGroups: THREE.Group[] = [];
+
   // Shoes and legs.
   const legSurface = hasSkirt ? 'skin' : 'fabric';
   if (!seated) {
     for (const s of [-1, 1]) {
       const x = s * 0.088;
+      const lg = new THREE.Group();
+      lg.name = s < 0 ? 'legL' : 'legR';
+      legGroups.push(lg);
       // Sole, upper and toe cap.
-      rbox(g, 0.118, 0.026, 0.235, 0.012, '#3c2e25', x, 0.018, 0.035, { surface: 'paint' });
-      const shoe = rbox(g, 0.108, 0.075, 0.215, 0.036, o.shoes, x, 0.062, 0.03, { surface: 'leather', mat: { roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3 } });
+      rbox(lg, 0.118, 0.026, 0.235, 0.012, '#3c2e25', x, 0.018, 0.035, { surface: 'paint' });
+      const shoe = rbox(lg, 0.108, 0.075, 0.215, 0.036, o.shoes, x, 0.062, 0.03, { surface: 'leather', mat: { roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3 } });
       shoe.castShadow = true;
-      sph(g, 1, o.shoes, x, 0.06, 0.12, 10, 8, { surface: 'wood', mat: { roughness: 0.45 } }).scale.set(0.05, 0.032, 0.05);
-      rbox(g, 0.085, 0.018, 0.035, 0.008, o.topDark, x, 0.093, 0.025, { surface: 'fabric' });
+      sph(lg, 1, o.shoes, x, 0.06, 0.12, 10, 8, { surface: 'wood', mat: { roughness: 0.45 } }).scale.set(0.05, 0.032, 0.05);
+      rbox(lg, 0.085, 0.018, 0.035, 0.008, o.topDark, x, 0.093, 0.025, { surface: 'fabric' });
       if (o.style === 'beanie' || o.style === 'crop') {
         // Ankle boots with a cuff.
-        cyl(g, 0.064, 0.068, 0.11, o.shoes, x, 0.13, -0.005, 16, { surface: 'paint' });
-        ring(g, 0.061, 0.012, o.shoes, x, 0.183, -0.005, { surface: 'paint' }, 6, 20);
+        cyl(lg, 0.064, 0.068, 0.11, o.shoes, x, 0.13, -0.005, 16, { surface: 'paint' });
+        ring(lg, 0.061, 0.012, o.shoes, x, 0.183, -0.005, { surface: 'paint' }, 6, 20);
       }
       // Legs: trouser capsules or bare legs under a skirt.
       if (hasSkirt) {
-        const calf = capsule(g, 0.052, 0.2, o.skin, x, 0.34, -0.005, { surface: 'skin' }, 12);
+        const calf = capsule(lg, 0.052, 0.2, o.skin, x, 0.34, -0.005, { surface: 'skin' }, 12);
         calf.castShadow = true;
-        cyl(g, 0.056, 0.06, 0.055, o.accent, x, 0.19, -0.005, 16, { surface: 'fabric' });
+        cyl(lg, 0.056, 0.06, 0.055, o.accent, x, 0.19, -0.005, 16, { surface: 'fabric' });
       } else {
-        const leg = capsule(g, 0.064, 0.24, o.legs, x, 0.33, -0.005, { surface: 'fabric' }, 14);
+        const leg = capsule(lg, 0.064, 0.24, o.legs, x, 0.33, -0.005, { surface: 'fabric' }, 14);
         leg.castShadow = true;
         // Pressed crease on the trousers.
-        rbox(g, 0.014, 0.24, 0.008, 0.004, o.legs, x, 0.34, 0.062, { surface: 'fabric' });
-        cyl(g, 0.059, 0.063, 0.05, o.legs, x, 0.2, -0.005, 16, { surface: 'fabric' });
+        rbox(lg, 0.014, 0.24, 0.008, 0.004, o.legs, x, 0.34, 0.062, { surface: 'fabric' });
+        cyl(lg, 0.059, 0.063, 0.05, o.legs, x, 0.2, -0.005, 16, { surface: 'fabric' });
       }
     }
   } else {
@@ -322,8 +333,8 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
     }
   }
 
-  // Upper body sits on the chair cushion when seated.
-  const body = seated ? new THREE.Group() : g;
+  // Upper body sits on the chair cushion when seated, or in the rig when standing.
+  const body = new THREE.Group();
   if (seated) {
     body.position.y = 0.07;
     g.add(body);
@@ -350,19 +361,19 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
   } else {
     rbox(body, 0.34, 0.16, 0.21, 0.075, o.top, 0, 0.56, 0, { surface: 'fabric' });
     // Belt with brass buckle.
-    ring(body, 0.181, 0.018, o.shoes, 0, 0.61, 0, { surface: 'leather' }, 6, 20).scale.set(1, 0.62, 0.75);
-    rbox(body, 0.055, 0.05, 0.018, 0.012, '#d7b25c', 0, 0.61, 0.115, { surface: 'metal' });
-    rbox(body, 0.034, 0.03, 0.02, 0.008, o.shoes, 0, 0.61, 0.123, { surface: 'leather' });
+    ring(body, 0.175, 0.015, o.shoes, 0, 0.65, 0, { surface: 'leather' }, 6, 20).scale.set(1, 0.62, 0.73);
+    rbox(body, 0.05, 0.046, 0.016, 0.01, '#d7b25c', 0, 0.65, 0.108, { surface: 'metal' });
+    rbox(body, 0.03, 0.026, 0.018, 0.007, o.shoes, 0, 0.65, 0.116, { surface: 'leather' });
   }
 
   // Torso: rounded knitwear with shoulder volume.
   const torso = rbox(body, 0.38, 0.44, 0.235, 0.11, o.top, 0, 0.78, 0, { surface: 'fabric' });
   torso.castShadow = true;
-  sph(body, 1, o.top, -0.17, 0.94, 0, 12, 8, { surface: 'fabric' }).scale.set(0.085, 0.085, 0.095);
-  sph(body, 1, o.top, 0.17, 0.94, 0, 12, 8, { surface: 'fabric' }).scale.set(0.085, 0.085, 0.095);
-  // Ribbed hem.
-  rbox(body, 0.385, 0.055, 0.24, 0.03, o.topDark, 0, 0.575, 0, { surface: 'fabric' });
-  for (let i = 0; i < 9; i++) rbox(body, 0.008, 0.047, 0.008, 0.003, o.top, -0.16 + i * 0.04, 0.575, 0.121, { surface: 'fabric' });
+  sph(body, 1, o.top, -0.172, 0.935, 0, 12, 8, { surface: 'fabric' }).scale.set(0.075, 0.075, 0.088);
+  sph(body, 1, o.top, 0.172, 0.935, 0, 12, 8, { surface: 'fabric' }).scale.set(0.075, 0.075, 0.088);
+  // Ribbed hem: sits flush under the jumper so it reads as knit trim, not a belt.
+  rbox(body, 0.374, 0.048, 0.23, 0.026, o.topDark, 0, 0.585, 0, { surface: 'fabric' });
+  for (let i = 0; i < 9; i++) rbox(body, 0.007, 0.036, 0.006, 0.002, o.topDark, -0.16 + i * 0.04, 0.585, 0.116, { surface: 'fabric' });
 
   // Knit patterns: stripes on some sweaters, tiny dots on others.
   if (o.pattern === 'stripe') {
@@ -452,40 +463,106 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
   // Neck (added before the head so the collar tucks neatly under the chin).
   cyl(body, 0.058, 0.066, 0.1, o.skin, 0, 1.02, 0.005, 18, { surface: 'skin' });
 
-  // Arms with bent elbows, cuffs and softly shaped hands.
+  // Arms with bent elbows, cuffs and softly shaped hands. Standing arms hang
+  // closer to the sides so they swing naturally instead of reaching forward.
   for (const s of [-1, 1]) {
-    const shoulder = sph(body, 1, o.top, s * 0.17, 0.94, 0.0, 12, 10, { surface: 'fabric' });
-    shoulder.scale.set(0.088, 0.09, 0.1);
-    const arm = tube(
-      body,
-      [
-        [s * 0.18, 0.93, 0.0],
-        [s * 0.225, 0.86, 0.015],
-        [s * 0.24, 0.76, 0.05],
-        [s * 0.22, 0.69, 0.12],
-      ],
-      0.058,
-      o.top,
-      { surface: 'fabric' },
-      20,
-      10,
-    );
+    const shoulder = sph(body, 1, o.top, s * 0.172, 0.935, 0.0, 12, 10, { surface: 'fabric' });
+    shoulder.scale.set(0.075, 0.075, 0.088);
+    const armHost = seated ? body : new THREE.Group();
+    if (!seated) {
+      armHost.name = s < 0 ? 'armL' : 'armR';
+      armGroups.push(armHost);
+    }
+    const pts: [number, number, number][] = seated
+      ? [
+          [s * 0.18, 0.93, 0.0],
+          [s * 0.225, 0.86, 0.015],
+          [s * 0.24, 0.76, 0.05],
+          [s * 0.22, 0.69, 0.12],
+        ]
+      : [
+          [s * 0.18, 0.93, 0.0],
+          [s * 0.222, 0.855, 0.006],
+          [s * 0.238, 0.765, 0.02],
+          [s * 0.228, 0.685, 0.07],
+        ];
+    const arm = tube(armHost, pts, 0.058, o.top, { surface: 'fabric' }, 20, 10);
     arm.castShadow = true;
     // Sleeve cuff.
-    const cuff = cyl(body, 0.056, 0.05, 0.05, o.topDark, s * 0.22, 0.69, 0.122, 16, { surface: 'fabric' });
+    const cuff = cyl(
+      armHost,
+      0.056,
+      0.05,
+      0.05,
+      o.topDark,
+      seated ? s * 0.22 : s * 0.228,
+      seated ? 0.69 : 0.685,
+      seated ? 0.122 : 0.072,
+      16,
+      { surface: 'fabric' },
+    );
     cuff.rotation.x = 1.05;
     cuff.rotation.z = s * 0.08;
     // Hand with thumb.
-    const hand = sph(body, 1, o.skin, s * 0.215, 0.645, 0.165, 12, 10, { surface: 'skin' });
-    hand.scale.set(0.045, 0.058, 0.05);
+    const hand = sph(
+      armHost,
+      1,
+      o.skin,
+      seated ? s * 0.215 : s * 0.226,
+      seated ? 0.645 : 0.64,
+      seated ? 0.165 : 0.12,
+      12,
+      10,
+      { surface: 'skin' },
+    );
+    hand.scale.set(seated ? 0.045 : 0.038, seated ? 0.058 : 0.05, seated ? 0.05 : 0.044);
     hand.rotation.x = 0.4;
-    const thumb = capsule(body, 0.018, 0.04, o.skin, s * 0.182, 0.647, 0.195, { ...PoseThumb, surface: 'skin' }, 8);
+    const thumb = capsule(
+      armHost,
+      0.016,
+      0.036,
+      o.skin,
+      seated ? s * 0.182 : s * 0.192,
+      seated ? 0.647 : 0.643,
+      seated ? 0.195 : 0.15,
+      { ...PoseThumb, surface: 'skin' },
+      8,
+    );
     thumb.rotation.set(0.4, 0, s * -0.6);
   }
 
   // Head and hair.
   buildFace(body, o);
   buildHair(body, o);
+
+  if (!seated) {
+    // Bake each rigid part on its own, then shift its meshes so the group pivot
+    // sits at the hip or shoulder joint. This keeps the limbs animated cheaply.
+    const parts: { grp: THREE.Group; px: number; py: number; pz: number }[] = [
+      { grp: body, px: 0, py: 0, pz: 0 },
+    ];
+    for (const lg of legGroups) {
+      const s = lg.name === 'legL' ? -1 : 1;
+      parts.push({ grp: lg, px: s * 0.088, py: 0.56, pz: -0.005 });
+    }
+    for (const ag of armGroups) {
+      const s = ag.name === 'armL' ? -1 : 1;
+      parts.push({ grp: ag, px: s * 0.17, py: 0.94, pz: 0 });
+    }
+    const shift = new THREE.Vector3();
+    for (const { grp, px, py, pz } of parts) {
+      markShadows(grp);
+      bakeStatic(grp);
+      if (px !== 0 || py !== 0 || pz !== 0) {
+        shift.set(px, py, pz);
+        for (const child of grp.children) {
+          if (child instanceof THREE.Mesh) child.position.sub(shift);
+        }
+        grp.position.copy(shift);
+      }
+      rig.add(grp);
+    }
+  }
 }
 
 const PoseThumb: Place = { surface: 'skin' };
@@ -499,8 +576,12 @@ export function buildCustomer(colorIndex: number, seated = false): THREE.Group {
   if (!template) {
     const g = new THREE.Group();
     buildPerson(g, OUTFITS[idx]!, idx, seated);
-    markShadows(g);
-    template = bakeStatic(g);
+    if (seated) {
+      // Seated poses stay rigid, so the whole model bakes into one mesh.
+      markShadows(g);
+      bakeStatic(g);
+    }
+    template = g;
     customerTemplates.set(key, template);
   }
   return template.clone(true) as THREE.Group;

@@ -90,6 +90,30 @@ interface CustomerVisual {
   lastZ: number;
   facing: number;
   seated: boolean;
+  rig: CustomerRig | null;
+  phase: number;
+  walk: number;
+  seed: number;
+  vx: number;
+  vz: number;
+}
+
+interface CustomerRig {
+  root: THREE.Object3D;
+  legL: THREE.Object3D;
+  legR: THREE.Object3D;
+  armL: THREE.Object3D;
+  armR: THREE.Object3D;
+}
+
+function customerRig(group: THREE.Object3D): CustomerRig | null {
+  const root = group.getObjectByName('rig');
+  const legL = group.getObjectByName('legL');
+  const legR = group.getObjectByName('legR');
+  const armL = group.getObjectByName('armL');
+  const armR = group.getObjectByName('armR');
+  if (!root || !legL || !legR || !armL || !armR) return null;
+  return { root, legL, legR, armL, armR };
 }
 
 interface BoxVisual {
@@ -182,7 +206,7 @@ export class World {
   private pointerNdc = new THREE.Vector2();
   private payPlaneCache = new Map<string, THREE.PlaneGeometry>();
   private rackSig = '';
-  private botVisuals = new Map<string, { group: THREE.Group; kind: string }>();
+  private botVisuals = new Map<string, { group: THREE.Group; kind: string; vx: number; vz: number }>();
   private signPivot: THREE.Object3D | null = null;
 
   // Planner
@@ -3332,7 +3356,7 @@ export class World {
     return buildRackCup().clone(true) as THREE.Group;
   }
 
-  private sync(force = false): void {
+  private sync(force = false, dt = 0): void {
     const core = this.core;
     const st = core.state;
     const rt = core.runtime;
@@ -3449,6 +3473,11 @@ export class World {
         this.scene.add(nextGroup);
         vis.group = nextGroup;
         vis.seated = seated;
+        vis.rig = seated ? null : customerRig(nextGroup);
+        vis.walk = 0;
+        vis.phase = 0;
+        vis.vx = NaN;
+        vis.vz = NaN;
       }
       if (!vis) {
         const group = buildCustomer(c.colorIndex, seated);
@@ -3466,6 +3495,12 @@ export class World {
           lastZ: c.z,
           facing: 0,
           seated,
+          rig: seated ? null : customerRig(group),
+          phase: 0,
+          walk: 0,
+          seed: ((c.uid.charCodeAt(0) || 0) % 7) * 0.9 + c.colorIndex,
+          vx: NaN,
+          vz: NaN,
         };
         this.customerVisuals.set(c.uid, vis);
       }
@@ -3478,36 +3513,86 @@ export class World {
         px = sp.x;
         pz = sp.z;
       }
-      vis.group.position.set(px, 0, pz);
+      // Simulation ticks at 10 Hz, so ease the drawn position toward the logical
+      // cell position every frame. This removes the stop-start stepping.
+      if (!Number.isFinite(vis.vx)) {
+        vis.vx = px;
+        vis.vz = pz;
+      }
+      const ox = vis.vx;
+      const oz = vis.vz;
+      const jump = Math.hypot(px - ox, pz - oz);
+      if (seat || jump > 1.2 || dt <= 0) {
+        vis.vx = px;
+        vis.vz = pz;
+      } else if (jump > 0.0005) {
+        const k = 1 - Math.exp(-dt * 12);
+        vis.vx += (px - vis.vx) * k;
+        vis.vz += (pz - vis.vz) * k;
+      }
+      vis.group.position.set(vis.vx, 0, vis.vz);
       const dx = c.x - vis.lastX;
       const dz = c.z - vis.lastZ;
-      const moving = Math.abs(dx) > 0.002 || Math.abs(dz) > 0.002;
+      const stepDist = Math.hypot(dx, dz);
+      const moving = stepDist > 0.002;
       if (moving) {
-        vis.facing = Math.atan2(dx, dz);
         vis.lastX = c.x;
         vis.lastZ = c.z;
       }
+      const vmdx = vis.vx - ox;
+      const vmdz = vis.vz - oz;
+      const vSpeed = dt > 0 ? Math.hypot(vmdx, vmdz) / dt : 0;
+      const speed = Math.min(vSpeed, 2.4);
+      const walking = !seat && speed > 0.2;
+      let targetFacing = vis.facing;
       if (seat) {
-        vis.facing = Math.atan2(seat.fx, seat.fz);
-      } else if (!moving && c.path.length === 0) {
+        targetFacing = Math.atan2(seat.fx, seat.fz);
+      } else if (speed > 0.12) {
+        targetFacing = Math.atan2(vmdx, vmdz);
+      } else if (c.path.length === 0) {
         const regUid = c.queueCashierUid ?? c.cashierUid;
         if ((c.state === 'queue' || c.state === 'paying' || c.state === 'autoPaying') && regUid) {
           const reg = this.core.itemByUid(regUid);
           if (reg) {
             const rc = itemCenter(reg);
             const rp = cellWorld('shop', rc.x, rc.z);
-            vis.facing = Math.atan2(rp.x - px, rp.z - pz);
+            targetFacing = Math.atan2(rp.x - vis.vx, rp.z - vis.vz);
           }
         } else if (c.state === 'browsing' && c.shelfUid) {
           const shelf = this.core.itemByUid(c.shelfUid);
           if (shelf) {
             const sc = itemCenter(shelf);
             const sp = cellWorld('shop', sc.x, sc.z);
-            vis.facing = Math.atan2(sp.x - px, sp.z - pz);
+            targetFacing = Math.atan2(sp.x - vis.vx, sp.z - vis.vz);
           }
         }
       }
+      if (seat) {
+        vis.facing = targetFacing;
+      } else {
+        // Ease turning so corner cuts and idles never snap the model around.
+        let diff = targetFacing - vis.facing;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        vis.facing += diff * (dt > 0 ? Math.min(1, dt * (walking ? 10 : 6)) : 1);
+      }
       vis.group.rotation.y = vis.facing;
+      // Walk cycle: swing limbs from the rig pivots, bob and lean the body.
+      vis.walk += ((walking ? 1 : 0) - vis.walk) * (dt > 0 ? Math.min(1, dt * 9) : 0);
+      if (walking && dt > 0) vis.phase += speed * dt * 5.0;
+      if (vis.rig) {
+        const w = vis.walk;
+        const swing = Math.sin(vis.phase) * w;
+        vis.rig.legL.rotation.x = -swing * 0.5;
+        vis.rig.legR.rotation.x = swing * 0.5;
+        vis.rig.armL.rotation.x = swing * 0.36;
+        vis.rig.armR.rotation.x = -swing * 0.36;
+        const idle = 1 - w;
+        vis.rig.root.position.y =
+          -Math.abs(Math.sin(vis.phase)) * 0.024 * w + Math.sin(this.elapsed * 1.7 + vis.seed) * 0.006 * idle;
+        vis.rig.root.rotation.x = 0.055 * w;
+        vis.rig.root.rotation.z =
+          Math.sin(vis.phase) * 0.022 * w + Math.sin(this.elapsed * 1.1 + vis.seed) * 0.01 * idle;
+      }
       // Order number label only while seated with a waiting order
       const order = c.orderId !== null ? rt.orders.find((o) => o.id === c.orderId) : undefined;
       const show = c.state === 'seated' && order !== undefined && order.state === 'waiting';
@@ -3614,13 +3699,21 @@ export class World {
       if (!vis) {
         const group = buildBot(kind);
         this.scene.add(group);
-        vis = { group, kind };
+        vis = { group, kind, vx: NaN, vz: NaN };
         this.botVisuals.set(dock.uid, vis);
       }
       const b = rt.bots[dock.uid];
       if (b) {
         const p = cellWorld(b.room, b.x, b.z);
-        vis.group.position.set(p.x, 0, p.z);
+        if (!Number.isFinite(vis.vx) || Math.hypot(p.x - vis.vx, p.z - vis.vz) > 1.2) {
+          vis.vx = p.x;
+          vis.vz = p.z;
+        } else {
+          const k = dt > 0 ? 1 - Math.exp(-dt * 12) : 1;
+          vis.vx += (p.x - vis.vx) * k;
+          vis.vz += (p.z - vis.vz) * k;
+        }
+        vis.group.position.set(vis.vx, 0, vis.vz);
         const path = b.path;
         if (path.length > 0 && (b.state === 'moving' || b.state === 'working')) {
           const n = path[0];
@@ -3630,6 +3723,8 @@ export class World {
         }
       } else {
         const p = cellWorld(dock.room, dock.x, dock.z);
+        vis.vx = p.x;
+        vis.vz = p.z;
         vis.group.position.set(p.x, 0.1, p.z);
         vis.group.rotation.y = -dock.rot * (Math.PI / 2);
       }
@@ -4142,7 +4237,7 @@ export class World {
     this.updateTitle(d);
     this.updateFocus(d);
     this.updatePlayer(d);
-    this.sync(false);
+    this.sync(false, d);
     this.updatePaymentMotion();
     let activeCamera: THREE.Camera;
     if (this.mode === 'planner') {
