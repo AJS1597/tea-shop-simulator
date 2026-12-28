@@ -19,6 +19,7 @@ import {
 import { createHdriEnvironment, type HdriEnvironment } from './environment';
 import { bakeStatic, box as kbox, capsule, cyl as kcyl, lathe, leaf, rbox, ring, sph, torus, tube, type Place } from './modelKit';
 import { PostFX } from './postfx';
+import { CASHIER_REG } from './props';
 import { MINI_FOCUS, Minigame3D, type Mini3DKind, type Mini3DOptions } from './minigames3d';
 import {
   asphaltMaterial,
@@ -28,11 +29,14 @@ import {
   markShadows,
   paperMaterial,
   pbrMaterial,
+  roofMaterial,
   screenMaterial,
   setMaterialAnisotropy,
   sidewalkMaterial,
+  sidingMaterial,
   texturedPbrMaterial,
   waterMaterial,
+  windowGlassMaterial,
   type PbrOptions,
 } from './materials';
 
@@ -1326,27 +1330,31 @@ export class World {
             [0.12, 3.08, 0.02, 0.56],
           ]
         : [
-            [0, 2.9, 0, 0.8],
-            [0.62, 2.6, 0.25, 0.62],
-            [-0.68, 2.62, -0.2, 0.62],
-            [0.15, 2.55, 0.62, 0.58],
-            [0.1, 2.55, -0.66, 0.58],
-            [0.88, 2.28, 0.28, 0.46],
-            [-0.92, 2.3, -0.3, 0.46],
-            [0.2, 2.96, 0.48, 0.5],
-            [-0.25, 3.02, -0.4, 0.48],
+            [0, 2.9, 0, 0.78],
+            [0.62, 2.6, 0.25, 0.6],
+            [-0.68, 2.62, -0.2, 0.6],
+            [0.15, 2.55, 0.62, 0.56],
+            [0.1, 2.55, -0.66, 0.56],
+            [0.46, 3.08, -0.42, 0.48],
+            [-0.5, 2.98, 0.4, 0.5],
+            [0.88, 2.28, 0.28, 0.44],
+            [-0.92, 2.3, -0.3, 0.44],
+            [0.2, 2.96, 0.48, 0.48],
+            [-0.25, 3.02, -0.4, 0.46],
+            [0.4, 2.5, -0.6, 0.4],
+            [-0.42, 2.54, 0.62, 0.4],
           ];
       clusters.forEach(([cx, cy, cz, cr], i) => {
         const col = greens[(i + seed) % greens.length]!;
-        const blob = sph(t, cr, col, cx, cy, cz, distant ? 10 : 12, distant ? 7 : 8, FOLP);
-        blob.scale.set(1, 0.85, 1);
+        const blob = sph(t, cr, col, cx, cy, cz, distant ? 10 : 14, distant ? 7 : 10, FOLP);
+        blob.scale.set(1.04 - (i % 3) * 0.05, 0.82 + (i % 2) * 0.08, 1.0 - (i % 2) * 0.05);
         // Leafy edges break the round silhouette.
-        const nLeaves = distant ? 2 : blossom ? 3 : 5;
+        const nLeaves = distant ? 2 : blossom ? 4 : 7;
         for (let j = 0; j < nLeaves; j++) {
           const a = (j / nLeaves) * Math.PI * 2 + i * 0.7 + (distant ? 1.3 : 0);
-          const tilt = 0.35 + (j % 3) * 0.3;
+          const tilt = 0.3 + (j % 4) * 0.26;
           const lc = blossom ? greens[(i + j + 1) % greens.length]! : j % 2 ? greens[(i + j) % greens.length]! : '#93b67c';
-          leaf(t, 0.42 + (j % 3) * 0.07, 0.22, lc, cx + Math.cos(a) * cr * 0.72, cy + Math.sin(j * 1.7) * cr * 0.34, cz + Math.sin(a) * cr * 0.72, -a, tilt, 0, FOLP);
+          leaf(t, 0.44 + (j % 4) * 0.055, 0.23, lc, cx + Math.cos(a) * cr * 0.76, cy + Math.sin(j * 1.7) * cr * 0.4, cz + Math.sin(a) * cr * 0.76, -a, tilt, 0, FOLP);
         }
       });
       // Little blossom highlights on near blossom trees.
@@ -1693,35 +1701,42 @@ export class World {
       simple = false,
     ) => {
       const fz = hz - d / 2 - 0.02;
-      kbox(target, w, h, d, wallCol, hx, h / 2, hz, PAINP);
+      kbox(target, w, h, d, sidingMaterial(wallCol), hx, h / 2, hz, PAINP);
       kbox(target, w + 0.14, 0.34, d + 0.14, '#b9af9b', hx, 0.17, hz, CONCP);
       kbox(target, w + 0.22, 0.09, d + 0.22, trim, hx, h + 0.015, hz, PAINP);
       // Floor band between storeys.
       kbox(target, w + 0.04, 0.075, 0.08, trim, hx, 2.46, fz - 0.025, PAINP);
-      // Pyramidal roof.
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4), pbrMaterial(roofCol, { surface: 'paint' }));
+      // Pyramidal shingled roof with deep eaves.
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4), roofMaterial(roofCol));
       roof.rotation.y = Math.PI / 4;
       roof.scale.set((w / 2 + 0.34) / 0.7071, 1.3, (d / 2 + 0.34) / 0.7071);
       roof.position.set(hx, h + 0.66, hz);
       target.add(roof);
+      // Eave fascia along the street face.
+      kbox(target, w + 0.38, 0.1, 0.12, trim, hx, h - 0.01, hz - d / 2 - 0.16, PAINP);
+      kbox(target, 0.16, h - 0.3, 0.09, trim, hx - w / 2 - 0.06, (h - 0.3) / 2, fz - 0.02, PAINP);
+      kbox(target, 0.16, h - 0.3, 0.09, trim, hx + w / 2 + 0.06, (h - 0.3) / 2, fz - 0.02, PAINP);
       // Chimney.
       kbox(target, 0.4, 1.2, 0.4, '#b06a52', hx + w * 0.22, h + 0.52, hz + d * 0.08, PAINP);
       kbox(target, 0.48, 0.09, 0.48, '#8f5542', hx + w * 0.22, h + 1.13, hz + d * 0.08, PAINP);
+      kbox(target, 0.26, 0.12, 0.26, '#3c4044', hx + w * 0.22, h + 1.24, hz + d * 0.08, PAINP);
       if (!simple) {
         // Front door with frame, glazed panel, step and little canopy.
         const dx = hx - w * 0.21;
         kbox(target, 0.62, 1.2, 0.08, doorCol, dx, 0.62, fz, WOODP);
-        kbox(target, 0.34, 0.4, 0.02, '#5d7a84', dx, 0.86, fz - 0.045, PAINP);
+        kbox(target, 0.34, 0.4, 0.02, windowGlassMaterial(), dx, 0.86, fz - 0.045, PAINP);
         kbox(target, 0.78, 0.09, 0.11, trim, dx, 1.29, fz, PAINP);
         kbox(target, 0.94, 0.06, 0.34, trim, dx, 1.41, fz - 0.16, { ...PAINP, rx: 0.24 });
         kbox(target, 0.78, 0.09, 0.11, trim, dx, 0.04, fz - 0.22, CONCP);
         sph(target, 0.035, '#c9a35a', dx + 0.19, 0.66, fz - 0.055, 8, 6, METP);
-        // Shop window with mullions, shutters and a flower box.
+        // Shop window with mullions, shutters, curtains and a flower box.
         const wx = hx + w * 0.22;
         kbox(target, 1.02, 0.94, 0.06, trim, wx, 1.36, fz, PAINP);
-        kbox(target, 0.86, 0.78, 0.03, '#6b8d95', wx, 1.36, fz - 0.035, PAINP);
+        kbox(target, 0.86, 0.78, 0.03, windowGlassMaterial(), wx, 1.36, fz - 0.035, PAINP);
+        for (const sx of [-0.34, 0.34]) kbox(target, 0.14, 0.7, 0.012, '#efe2c8', wx + sx, 1.36, fz - 0.052, { ...FABP, mat: { roughness: 0.9 } });
         kbox(target, 0.045, 0.78, 0.025, trim, wx, 1.36, fz - 0.055, PAINP);
         kbox(target, 0.86, 0.045, 0.025, trim, wx, 1.36, fz - 0.055, PAINP);
+        kbox(target, 1.06, 0.07, 0.1, trim, wx, 1.85, fz - 0.04, PAINP);
         for (const sx of [-0.64, 0.64]) kbox(target, 0.2, 0.86, 0.045, doorCol, wx + sx, 1.36, fz - 0.015, PAINP);
         kbox(target, 0.94, 0.13, 0.17, '#7a5335', wx, 0.84, fz - 0.09, WOODP);
         for (let i = 0; i < 4; i++) {
@@ -1730,12 +1745,15 @@ export class World {
         }
         kbox(target, 1.12, 0.035, 0.44, awnCol, wx, 1.93, fz - 0.14, { ...FABP, rx: 0.38 });
       }
-      // Upper floor windows with sills and shutters.
+      // Upper floor windows with sills, shutters and curtains.
       for (const ux of [hx - w * 0.24, hx + w * 0.24]) {
         kbox(target, 0.62, 0.74, 0.06, trim, ux, h - 1.05, fz, PAINP);
-        kbox(target, 0.48, 0.6, 0.03, '#6b8d95', ux, h - 1.05, fz - 0.035, PAINP);
+        kbox(target, 0.48, 0.6, 0.03, windowGlassMaterial(), ux, h - 1.05, fz - 0.035, PAINP);
+        kbox(target, 0.12, 0.54, 0.012, '#efe2c8', ux - 0.16, h - 1.05, fz - 0.052, { ...FABP, mat: { roughness: 0.9 } });
+        kbox(target, 0.12, 0.54, 0.012, '#efe2c8', ux + 0.16, h - 1.05, fz - 0.052, { ...FABP, mat: { roughness: 0.9 } });
         kbox(target, 0.04, 0.6, 0.025, trim, ux, h - 1.05, fz - 0.055, PAINP);
         kbox(target, 0.48, 0.04, 0.025, trim, ux, h - 1.05, fz - 0.055, PAINP);
+        kbox(target, 0.68, 0.075, 0.11, trim, ux, h - 0.66, fz - 0.035, PAINP);
         kbox(target, 0.78, 0.07, 0.12, trim, ux, h - 1.46, fz - 0.02, PAINP);
         if (!simple) for (const sx of [-0.44, 0.44]) kbox(target, 0.17, 0.66, 0.045, doorCol, ux + sx, h - 1.05, fz - 0.015, PAINP);
       }
@@ -2102,100 +2120,291 @@ export class World {
   }
 
   private artTexture(kind: 'botanical' | 'cup' | 'hills'): THREE.CanvasTexture {
-    return canvasTexture(`art:${kind}`, 420, 480, (ctx, w, h) => {
+    return canvasTexture(`art:${kind}`, 512, 588, (ctx, w, h) => {
+      // Warm rag-paper ground with soft grain and an inset mat line.
       ctx.fillStyle = '#f3ead7';
       ctx.fillRect(0, 0, w, h);
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, 'rgba(255,255,255,0.4)');
-      grad.addColorStop(1, 'rgba(180,155,120,0.22)');
+      grad.addColorStop(0, 'rgba(255,255,255,0.5)');
+      grad.addColorStop(0.55, 'rgba(255,250,238,0.08)');
+      grad.addColorStop(1, 'rgba(180,155,120,0.28)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 200; i++) {
+        const x = Math.abs(Math.sin(i * 3.71) * 43758.5) % 1;
+        const y = Math.abs(Math.sin(i * 9.13) * 12543.1) % 1;
+        ctx.fillStyle = `rgba(120,100,70,${0.02 + (i % 3) * 0.012})`;
+        ctx.fillRect(x * w, y * h, 2, 2);
+      }
+      ctx.strokeStyle = 'rgba(160,135,95,0.5)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(24, 24, w - 48, h - 48);
       if (kind === 'botanical') {
-        ctx.strokeStyle = '#5d7a52';
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.moveTo(w / 2 - 20, h - 50);
-        ctx.bezierCurveTo(w / 2 + 20, h * 0.62, w / 2 - 40, h * 0.4, w / 2 + 30, 70);
-        ctx.stroke();
-        for (let i = 0; i < 6; i++) {
-          const y = 110 + i * 54;
-          const left = i % 2 === 0;
-          ctx.save();
-          ctx.translate(w / 2 + (left ? -10 : 22), y);
-          ctx.rotate(left ? -0.75 : 0.75);
-          ctx.fillStyle = i % 2 ? '#739c64' : '#5f8a58';
+        // Two stems with layered leaves, veins, buds and one camellia bloom.
+        const stem = (x0: number, y0: number, cx1: number, cy1: number, cx2: number, cy2: number, x1: number, y1: number, lw: number) => {
+          ctx.strokeStyle = '#587351';
+          ctx.lineWidth = lw;
+          ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.ellipse(left ? -48 : 48, 0, 56, 22, 0, 0, Math.PI * 2);
+          ctx.moveTo(x0, y0);
+          ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
+          ctx.stroke();
+        };
+        stem(w * 0.5 - 24, h - 92, w * 0.5 + 8, h * 0.66, w * 0.5 - 44, h * 0.42, w * 0.54, 150, 8);
+        stem(w * 0.5 - 4, h * 0.6, w * 0.62, h * 0.52, w * 0.68, h * 0.44, w * 0.7, h * 0.36, 5);
+        stem(w * 0.5 + 2, h * 0.48, w * 0.36, h * 0.42, w * 0.3, h * 0.36, w * 0.3, h * 0.29, 5);
+        for (let i = 0; i < 8; i++) {
+          const y = 158 + i * 46;
+          const left = i % 2 === 0;
+          const len = 72 - (i % 3) * 8;
+          const bx = w * 0.5 + (i < 4 ? 4 : -6) * (left ? -1 : 1);
+          ctx.save();
+          ctx.translate(bx, y);
+          ctx.rotate((left ? 1 : -1) * (0.62 + (i % 2) * 0.12));
+          const g = ctx.createLinearGradient(left ? -len : 0, 0, left ? 0 : len, 0);
+          g.addColorStop(0, i % 2 ? '#7ea56c' : '#6d9a62');
+          g.addColorStop(1, i % 2 ? '#4f7b4a' : '#557f4f');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(left ? -len : len, 0, len, 27 - (i % 3) * 2, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = 'rgba(245,236,211,0.35)';
-          ctx.fillRect(left ? -96 : 2, -2, 88, 3);
+          // Midrib and side veins.
+          ctx.strokeStyle = 'rgba(243,234,215,0.5)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(left ? -len * 0.12 : len * 0.12, 0);
+          ctx.lineTo(left ? -len * 1.86 : len * 1.86, 0);
+          ctx.stroke();
+          ctx.lineWidth = 1.4;
+          for (let v = 0; v < 5; v++) {
+            const vx = (left ? -1 : 1) * len * (0.5 + v * 0.3);
+            ctx.beginPath();
+            ctx.moveTo(vx, 0);
+            ctx.lineTo(vx + (left ? 1 : -1) * 14, -12);
+            ctx.moveTo(vx, 0);
+            ctx.lineTo(vx + (left ? 1 : -1) * 14, 12);
+            ctx.stroke();
+          }
           ctx.restore();
         }
-        ctx.fillStyle = '#9d8a6a';
-        ctx.font = "italic 22px Georgia, 'Times New Roman', serif";
-        ctx.textAlign = 'center';
-        ctx.fillText('Camellia sinensis', w / 2, h - 22);
-      } else if (kind === 'cup') {
-        ctx.fillStyle = '#e8d9bb';
-        ctx.beginPath();
-        ctx.ellipse(w / 2, h * 0.66, 140, 34, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#2e6b63';
-        ctx.beginPath();
-        ctx.moveTo(w / 2 - 96, h * 0.42);
-        ctx.bezierCurveTo(w / 2 - 90, h * 0.68, w / 2 - 50, h * 0.72, w / 2, h * 0.72);
-        ctx.bezierCurveTo(w / 2 + 50, h * 0.72, w / 2 + 90, h * 0.68, w / 2 + 96, h * 0.42);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#2e6b63';
-        ctx.lineWidth = 15;
-        ctx.beginPath();
-        ctx.arc(w / 2 + 96, h * 0.53, 32, -Math.PI * 0.48, Math.PI * 0.48);
-        ctx.stroke();
-        ctx.strokeStyle = '#b9a488';
-        ctx.lineWidth = 5;
-        for (let i = 0; i < 3; i++) {
+        // Camellia bloom at the top of the main stem.
+        const fx = w * 0.54;
+        const fy = 128;
+        for (let p = 0; p < 6; p++) {
+          const a = (p / 6) * Math.PI * 2;
+          ctx.save();
+          ctx.translate(fx + Math.cos(a) * 25, fy + Math.sin(a) * 25);
+          ctx.rotate(a);
+          ctx.fillStyle = p % 2 ? '#fdf8ee' : '#f6e7d8';
           ctx.beginPath();
-          ctx.moveTo(w / 2 - 38 + i * 34, h * 0.35);
-          ctx.bezierCurveTo(w / 2 - 58 + i * 34, h * 0.3, w / 2 - 24 + i * 34, h * 0.25, w / 2 - 42 + i * 34, h * 0.18);
+          ctx.ellipse(0, 0, 30, 21, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(190,150,140,0.5)';
+          ctx.lineWidth = 1.6;
           ctx.stroke();
+          ctx.restore();
+        }
+        for (let s = 0; s < 9; s++) {
+          const a = (s / 9) * Math.PI * 2;
+          ctx.fillStyle = '#e6b84a';
+          ctx.beginPath();
+          ctx.arc(fx + Math.cos(a) * 8, fy + Math.sin(a) * 8, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#b9812f';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 6, 0, Math.PI * 2);
+        ctx.fill();
+        // Unopened buds beside the bloom.
+        for (const [bx, by, r] of [[w * 0.7, h * 0.37, 10], [w * 0.3, h * 0.3, 9]] as [number, number, number][]) {
+          ctx.fillStyle = '#e9c7bd';
+          ctx.beginPath();
+          ctx.ellipse(bx, by, r, r * 1.5, 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#6d9a62';
+          ctx.beginPath();
+          ctx.ellipse(bx + 2, by + r * 1.3, r * 0.8, r * 0.6, 0.4, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.fillStyle = '#9d8a6a';
-        ctx.font = "italic 22px Georgia, 'Times New Roman', serif";
+        ctx.font = "italic 26px Georgia, 'Times New Roman', serif";
         ctx.textAlign = 'center';
-        ctx.fillText('a warm cup', w / 2, h - 44);
-      } else {
-        ctx.fillStyle = '#d9c8a8';
+        ctx.fillText('Camellia sinensis', w / 2, h - 40);
+      } else if (kind === 'cup') {
+        // Soft teal wash behind the cup.
+        const wash = ctx.createRadialGradient(w / 2, h * 0.5, 20, w / 2, h * 0.5, w * 0.46);
+        wash.addColorStop(0, 'rgba(122,170,160,0.28)');
+        wash.addColorStop(1, 'rgba(122,170,160,0)');
+        ctx.fillStyle = wash;
         ctx.beginPath();
-        ctx.arc(w * 0.74, h * 0.24, 42, 0, Math.PI * 2);
+        ctx.arc(w / 2, h * 0.5, w * 0.46, 0, Math.PI * 2);
         ctx.fill();
+        // Saucer: shadow, rim, inner well and gold edge.
+        ctx.fillStyle = 'rgba(70,55,35,0.18)';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h * 0.73, 176, 44, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#eadfc6';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h * 0.7, 168, 42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f8f0dd';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h * 0.695, 132, 31, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#c9a45c';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h * 0.7, 160, 39, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // Cup body with a glossy teal gradient.
+        const body = ctx.createLinearGradient(w / 2 - 110, 0, w / 2 + 110, 0);
+        body.addColorStop(0, '#3f8177');
+        body.addColorStop(0.35, '#2e6b63');
+        body.addColorStop(0.7, '#245a53');
+        body.addColorStop(1, '#1c4842');
+        ctx.fillStyle = body;
+        ctx.beginPath();
+        ctx.moveTo(w / 2 - 116, h * 0.4);
+        ctx.bezierCurveTo(w / 2 - 108, h * 0.64, w / 2 - 62, h * 0.7, w / 2, h * 0.7);
+        ctx.bezierCurveTo(w / 2 + 62, h * 0.7, w / 2 + 108, h * 0.64, w / 2 + 116, h * 0.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.beginPath();
+        ctx.ellipse(w / 2 - 58, h * 0.53, 15, 54, 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        // Rim and tea surface.
+        ctx.fillStyle = '#f5efe0';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h * 0.4, 116, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9a5a2d';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h * 0.408, 100, 21, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(240,196,120,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(w / 2 - 34, h * 0.4, 42, 7, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        // Handle.
+        ctx.strokeStyle = '#2e6b63';
+        ctx.lineWidth = 18;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(w / 2 + 120, h * 0.51, 38, -Math.PI * 0.48, Math.PI * 0.48);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(w / 2 + 120, h * 0.51, 38, -Math.PI * 0.44, 0.0);
+        ctx.stroke();
+        // Steam curls.
+        for (let i = 0; i < 3; i++) {
+          ctx.strokeStyle = 'rgba(120,96,70,0.55)';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(w / 2 - 40 + i * 40, h * 0.33);
+          ctx.bezierCurveTo(w / 2 - 62 + i * 40, h * 0.27, w / 2 - 22 + i * 40, h * 0.22, w / 2 - 44 + i * 40, h * 0.15);
+          ctx.stroke();
+        }
+        // Little leaf sprig in the corner.
+        ctx.save();
+        ctx.translate(w * 0.78, h * 0.82);
+        ctx.rotate(-0.5);
+        ctx.fillStyle = '#6d9a62';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 30, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#557f4f';
+        ctx.beginPath();
+        ctx.ellipse(-22, 13, 22, 8, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#9d8a6a';
+        ctx.font = "italic 26px Georgia, 'Times New Roman', serif";
+        ctx.textAlign = 'center';
+        ctx.fillText('a warm cup', w / 2, h - 40);
+      } else {
+        // Sky wash, sun and birds.
+        const sky = ctx.createLinearGradient(0, 24, 0, h * 0.62);
+        sky.addColorStop(0, '#f0e4c8');
+        sky.addColorStop(0.6, '#e6d9bd');
+        sky.addColorStop(1, '#d8c9a9');
+        ctx.fillStyle = sky;
+        ctx.fillRect(24, 24, w - 48, h * 0.64);
+        const sun = ctx.createRadialGradient(w * 0.72, h * 0.22, 6, w * 0.72, h * 0.22, 92);
+        sun.addColorStop(0, 'rgba(246,214,138,0.95)');
+        sun.addColorStop(0.4, 'rgba(238,196,110,0.45)');
+        sun.addColorStop(1, 'rgba(238,196,110,0)');
+        ctx.fillStyle = sun;
+        ctx.beginPath();
+        ctx.arc(w * 0.72, h * 0.22, 92, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e9c578';
+        ctx.beginPath();
+        ctx.arc(w * 0.72, h * 0.22, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(90,74,52,0.6)';
+        ctx.lineWidth = 3;
+        for (const [bx, by, bs] of [[w * 0.26, h * 0.18, 1], [w * 0.35, h * 0.12, 0.8], [w * 0.44, h * 0.2, 0.7]] as [number, number, number][]) {
+          ctx.beginPath();
+          ctx.moveTo(bx - 16 * bs, by);
+          ctx.quadraticCurveTo(bx - 6 * bs, by - 10 * bs, bx, by);
+          ctx.quadraticCurveTo(bx + 6 * bs, by - 10 * bs, bx + 16 * bs, by);
+          ctx.stroke();
+        }
+        // Layered hills.
         const hills: [number, string][] = [
-          [0.48, '#9ab08a'],
-          [0.58, '#7d9a78'],
-          [0.68, '#5f8267'],
+          [0.48, '#a9bc9b'],
+          [0.57, '#8ba789'],
+          [0.66, '#6d8f76'],
+          [0.78, '#557b62'],
         ];
         hills.forEach(([base, color], idx) => {
           ctx.fillStyle = color;
           ctx.beginPath();
           ctx.moveTo(0, h);
           ctx.lineTo(0, h * base);
-          ctx.bezierCurveTo(w * 0.28, h * (base - 0.14 - idx * 0.02), w * 0.62, h * (base + 0.05), w, h * (base - 0.08));
+          ctx.bezierCurveTo(w * 0.26, h * (base - 0.15 - idx * 0.02), w * 0.62, h * (base + 0.05), w, h * (base - 0.08));
           ctx.lineTo(w, h);
           ctx.closePath();
           ctx.fill();
+          // Tea bush rows following each ridge.
+          ctx.fillStyle = idx % 2 ? 'rgba(243,234,215,0.32)' : 'rgba(60,92,66,0.3)';
+          for (let r = 0; r < 3; r++) {
+            const yy = h * (base + 0.045 + r * 0.038 + idx * 0.014);
+            for (let x = 24 + r * 12; x < w - 24; x += 26) {
+              const yb = yy + Math.sin((x - w * 0.5) / (w * 0.26)) * h * 0.016;
+              ctx.beginPath();
+              ctx.ellipse(x, yb, 11, 5, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
         });
-        ctx.strokeStyle = 'rgba(243,234,215,0.4)';
-        ctx.lineWidth = 4;
-        for (let i = 0; i < 5; i++) {
-          ctx.beginPath();
-          ctx.moveTo(w * 0.14, h * (0.62 + i * 0.055));
-          ctx.bezierCurveTo(w * 0.4, h * (0.58 + i * 0.055), w * 0.62, h * (0.66 + i * 0.05), w * 0.9, h * (0.6 + i * 0.055));
-          ctx.stroke();
-        }
+        // A small tea house on the middle hill and a winding path.
+        ctx.fillStyle = '#f1e5cc';
+        ctx.fillRect(w * 0.62, h * 0.63, 46, 30);
+        ctx.fillStyle = '#a85f47';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.62 - 8, h * 0.63);
+        ctx.lineTo(w * 0.62 + 23, h * 0.63 - 22);
+        ctx.lineTo(w * 0.62 + 54, h * 0.63);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#6b4a3a';
+        ctx.fillRect(w * 0.62 + 18, h * 0.63 + 13, 10, 17);
+        ctx.strokeStyle = 'rgba(243,232,205,0.65)';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.42, h - 34);
+        ctx.bezierCurveTo(w * 0.48, h * 0.8, w * 0.3, h * 0.72, w * 0.46, h * 0.64);
+        ctx.stroke();
         ctx.fillStyle = '#f3ead7';
-        ctx.font = "italic 24px Georgia, 'Times New Roman', serif";
+        ctx.font = "italic 27px Georgia, 'Times New Roman', serif";
         ctx.textAlign = 'center';
-        ctx.fillText('the tea garden', w / 2, h - 26);
+        ctx.fillText('the tea garden', w / 2, h - 40);
       }
     });
   }
@@ -3790,10 +3999,10 @@ export class World {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = screenMaterial(tex);
-    const m = new THREE.Mesh(this.payPlane(0.348, 0.228), mat);
+    const m = new THREE.Mesh(this.payPlane(CASHIER_REG.screenW, CASHIER_REG.screenH), mat);
     m.name = 'reg-screen';
     // Mounted on the cashier-facing side of the register head.
-    m.position.set(0, 0, -0.0395);
+    m.position.set(0, 0, CASHIER_REG.screenLocalZ);
     m.rotation.y = Math.PI;
     m.castShadow = false;
     m.receiveShadow = false;
@@ -3815,49 +4024,87 @@ export class World {
     const w = canvas.width;
     const h = canvas.height;
     const idle = tone === 'idle';
-    ctx.fillStyle = idle ? '#f4ecd8' : tone === 'ok' ? '#123a2d' : tone === 'pay' ? '#1c2c3b' : '#142520';
+    const ok = tone === 'ok';
+    const pay = tone === 'pay';
+    const bg = idle ? '#f6eedb' : ok ? '#10352a' : pay ? '#17283a' : '#12231f';
+    const band = idle ? '#eadfc6' : ok ? '#0b2a21' : pay ? '#101c29' : '#0d1a17';
+    const ink = idle ? '#332b20' : ok ? '#c4f7d5' : '#f6f0df';
+    const accent = idle ? '#8f6b34' : ok ? '#8fe3b0' : '#e9c97a';
+    const soft = idle ? '#6a563a' : ok ? '#9fd8b3' : '#a9c8be';
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
-    // Subtle glass sheen.
-    ctx.fillStyle = idle ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.05)';
+    // Header band with brand row.
+    ctx.fillStyle = band;
+    ctx.fillRect(0, 0, w, 46);
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 46, w, 3);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = accent;
+    ctx.font = "700 19px Arial, sans-serif";
+    ctx.fillText('TEA SHOP', 26, 24);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = soft;
+    ctx.font = "600 16px Arial, sans-serif";
+    ctx.fillText('REGISTER', w - 26, 24);
+    // Soft diagonal glass sheen over the content.
+    ctx.fillStyle = idle ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.045)';
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(w * 0.62, 0);
-    ctx.lineTo(w * 0.35, h);
-    ctx.lineTo(0, h);
+    ctx.moveTo(0, 49);
+    ctx.lineTo(w * 0.56, 49);
+    ctx.lineTo(w * 0.3, h - 10);
+    ctx.lineTo(0, h - 10);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = idle ? '#b89b64' : '#c9a45c';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(9, 9, w - 18, h - 18);
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
     if (top) {
-      ctx.fillStyle = idle ? '#6b4a2c' : tone === 'ok' ? '#a9f0c2' : '#e9c97a';
-      ctx.font = "700 34px Georgia, 'Times New Roman', serif";
-      ctx.fillText(top, w / 2, 68);
+      ctx.fillStyle = accent;
+      ctx.font = "700 32px Georgia, 'Times New Roman', serif";
+      ctx.fillText(top, w / 2, 92);
     }
-    let size = idle ? 116 : 104;
+    let size = idle ? 122 : 106;
     ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
-    while (ctx.measureText(big).width > w - 76 && size > 40) {
+    while (ctx.measureText(big).width > w - 88 && size > 40) {
       size -= 6;
       ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
     }
-    ctx.fillStyle = idle ? '#3a3127' : tone === 'ok' ? '#9df0b8' : '#f6f0df';
-    ctx.fillText(big, w / 2, top ? 166 : h / 2 + 4);
+    ctx.fillStyle = ink;
+    ctx.fillText(big, w / 2, top ? 172 : 162);
     if (sub) {
-      ctx.fillStyle = idle ? '#5c4a33' : tone === 'ok' ? '#c6ecd2' : '#b8d6cc';
-      ctx.font = "700 30px Arial, sans-serif";
-      ctx.fillText(sub, w / 2, h - 58);
+      // Pill badge behind the status line.
+      ctx.font = "700 27px Arial, sans-serif";
+      const tw = Math.min(w - 80, ctx.measureText(sub).width + 54);
+      ctx.fillStyle = ok ? 'rgba(143,227,176,0.16)' : 'rgba(233,201,122,0.14)';
+      ctx.beginPath();
+      ctx.roundRect(w / 2 - tw / 2, h - 82, tw, 44, 22);
+      ctx.fill();
+      ctx.fillStyle = soft;
+      ctx.fillText(sub, w / 2, h - 60);
     }
-    // Status dot strip for the powered screen.
-    if (!idle) {
-      for (let i = 0; i < 3; i++) {
-        ctx.fillStyle = tone === 'ok' ? '#7be0a0' : i === 0 ? '#e9c97a' : 'rgba(233,201,122,0.25)';
-        ctx.beginPath();
-        ctx.arc(40 + i * 24, h - 30, 7, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    // Footer strip: status dots and a small cup mark.
+    ctx.fillStyle = idle ? 'rgba(143,107,52,0.28)' : 'rgba(233,201,122,0.24)';
+    ctx.fillRect(24, h - 26, w - 48, 2);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = ok ? '#7be0a0' : idle ? 'rgba(143,107,52,0.5)' : i === 0 ? '#e9c97a' : 'rgba(233,201,122,0.25)';
+      ctx.beginPath();
+      ctx.arc(34 + i * 20, h - 14, 5, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.strokeStyle = idle ? 'rgba(143,107,52,0.65)' : 'rgba(233,201,122,0.65)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(w - 40, h - 18, 6, 0, Math.PI);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(w - 52, h - 18);
+    ctx.lineTo(w - 30, h - 18);
+    ctx.stroke();
+    // Rounded inner border.
+    ctx.strokeStyle = idle ? '#b89b64' : '#c9a45c';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(5, 5, w - 10, h - 10, 14);
+    ctx.stroke();
     tex.needsUpdate = true;
   }
 
@@ -3872,8 +4119,12 @@ export class World {
       if (!screen) {
         const head = new THREE.Group();
         // Same mounting as the register head inside the Cashier model, facing the cashier.
-        head.position.set(0.1, 0.96 + 0.255, -0.04 - 0.045);
-        head.rotation.x = 0.22;
+        head.position.set(
+          CASHIER_REG.baseX,
+          CASHIER_REG.topY + CASHIER_REG.headLocalY,
+          CASHIER_REG.baseZ + CASHIER_REG.headLocalZ,
+        );
+        head.rotation.x = CASHIER_REG.headRotX;
         screen = this.buildRegisterScreen();
         head.add(screen);
         vis.group.add(head);
@@ -4042,8 +4293,8 @@ export class World {
   private heldBillPivot(root: THREE.Group, bill: number): void {
     const pivot = new THREE.Group();
     pivot.name = 'held-pivot';
-    // Presented beside the register on the cashier side so the pop-out is in frame.
-    pivot.position.set(-0.28, 1.31, -0.3);
+    // Presented beside the register on the cashier side, clear of the card reader.
+    pivot.position.set(-0.47, 1.31, -0.31);
     root.add(pivot);
     const g = new THREE.Group();
     g.userData.hit = { type: 'pay-cash' } as WorldHit;
@@ -4061,8 +4312,8 @@ export class World {
   private heldCardPivot(root: THREE.Group): void {
     const pivot = new THREE.Group();
     pivot.name = 'held-pivot';
-    // Presented beside the register on the cashier side so the pop-out is in frame.
-    pivot.position.set(-0.28, 1.31, -0.3);
+    // Presented beside the register on the cashier side, clear of the card reader.
+    pivot.position.set(-0.47, 1.31, -0.31);
     root.add(pivot);
     const g = new THREE.Group();
     g.userData.hit = { type: 'pay-card' } as WorldHit;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { roofTexture, sidingTexture } from './textures';
 
 export type SurfaceKind =
   | 'wood'
@@ -163,18 +164,20 @@ function getSurfaceMaps(kind: SurfaceKind): SurfaceMaps {
   switch (kind) {
     case 'wood': {
       const grain = (u: number, v: number) => {
-        const warp = fbm(u * 3.5, v * 4.5, 3) * 2.2;
-        const streaks = Math.sin((v * 46 + warp) * Math.PI) * 0.5 + 0.5;
-        return streaks * 0.25 + fbm(u * 9, v * 30, 2) * 0.7;
+        const warp = fbm(u * 3.2, v * 3.8, 3) * 1.8;
+        const lines = Math.sin((v * 34 + warp) * Math.PI * 2) * 0.5 + 0.5;
+        const fibers = fbm(u * 6 + warp * 0.3, v * 60, 2);
+        const pore = hash2(Math.floor(u * 140), Math.floor(v * 52)) > 0.87 ? 0.22 : 0;
+        return lines * 0.22 + fibers * 0.64 + pore;
       };
       maps = {
-        normal: heightToNormalTexture('n:wood', 256, grain, 1.5),
+        normal: heightToNormalTexture('n:wood', 512, grain, 1.5),
         roughness: roughnessTexture(
           'r:wood',
-          128,
-          (u, v) => 0.34 + 0.16 * fbm(u * 8, v * 28, 2) + 0.025 * Math.sin(v * 90),
+          256,
+          (u, v) => 0.34 + 0.17 * fbm(u * 8, v * 34, 2) + 0.05 * fbm(u * 3, v * 6, 2) + 0.02 * Math.sin(v * 70),
         ),
-        normalScale: 0.26,
+        normalScale: 0.28,
       };
       break;
     }
@@ -198,31 +201,35 @@ function getSurfaceMaps(kind: SurfaceKind): SurfaceMaps {
       break;
     }
     case 'fabric': {
-      const weave = (u: number, v: number) =>
-        (Math.sin(u * Math.PI * 64) * Math.sin(v * Math.PI * 64) + 1) * 0.24 +
-        fbm(u * 18, v * 18, 2) * 0.55;
+      const weave = (u: number, v: number) => {
+        const warp = Math.sin(u * Math.PI * 72) * 0.5 + 0.5;
+        const weft = Math.sin(v * Math.PI * 72) * 0.5 + 0.5;
+        const check = (Math.floor(u * 36 + v * 36) % 2 + Math.floor(v * 36 - u * 36 + 100) % 2) % 2;
+        const slub = fbm(u * 22, v * 22, 2);
+        return (check ? warp : weft) * 0.32 + slub * 0.5 + fbm(u * 60, v * 60, 2) * 0.12;
+      };
       maps = {
-        normal: heightToNormalTexture('n:fabric', 128, weave, 1.2),
+        normal: heightToNormalTexture('n:fabric', 256, weave, 1.2),
         roughness: roughnessTexture(
           'r:fabric',
-          64,
+          128,
           (u, v) => 0.82 + 0.1 * fbm(u * 20, v * 20, 2) + 0.04 * Math.sin(v * 120),
         ),
-        normalScale: 0.28,
+        normalScale: 0.34,
       };
       break;
     }
     case 'metal': {
       const brushed = (u: number, v: number) =>
-        fbm(u * 2.2, v * 70, 2) * 0.55 + fbm(u * 10, v * 8, 2) * 0.16;
+        fbm(u * 2.2, v * 70, 2) * 0.55 + fbm(u * 10, v * 8, 2) * 0.16 + (Math.abs(Math.sin(v * 160 + u * 3)) > 0.985 ? 0.2 : 0);
       maps = {
-        normal: heightToNormalTexture('n:metal', 256, brushed, 0.9),
+        normal: heightToNormalTexture('n:metal', 512, brushed, 0.9),
         roughness: roughnessTexture(
           'r:metal',
-          128,
+          256,
           (u, v) => 0.18 + 0.16 * fbm(u * 2, v * 60, 2) + 0.05 * fbm(u * 12, v * 12, 2),
         ),
-        normalScale: 0.18,
+        normalScale: 0.2,
       };
       break;
     }
@@ -244,16 +251,17 @@ function getSurfaceMaps(kind: SurfaceKind): SurfaceMaps {
       const leaves = (u: number, v: number) => {
         const clump = fbm(u * 9, v * 9, 3);
         const detail = Math.abs(Math.sin((u * 22 + fbm(u * 5, v * 5, 2) * 4) * Math.PI));
-        return clump * 0.6 + detail * 0.22;
+        const vein = Math.abs(Math.sin((u * 9 + v * 3) * Math.PI)) * 0.14;
+        return clump * 0.58 + detail * 0.22 + vein;
       };
       maps = {
-        normal: heightToNormalTexture('n:foliage', 128, leaves, 1.5),
+        normal: heightToNormalTexture('n:foliage', 256, leaves, 1.5),
         roughness: roughnessTexture(
           'r:foliage',
-          64,
-          (u, v) => 0.62 + 0.18 * fbm(u * 8, v * 8, 2),
+          128,
+          (u, v) => 0.62 + 0.18 * fbm(u * 8, v * 8, 2) + 0.04 * Math.sin(v * 60),
         ),
-        normalScale: 0.3,
+        normalScale: 0.32,
       };
       break;
     }
@@ -352,13 +360,14 @@ function getSurfaceMaps(kind: SurfaceKind): SurfaceMaps {
     }
     case 'plaster':
     default: {
+      const trowel = (u: number, v: number) => Math.sin((u * 4 + Math.sin(v * 5) * 0.7) * Math.PI) * 0.05;
       const stucco = (u: number, v: number) =>
-        fbm(u * 8, v * 8, 3) * 0.55 + fbm(u * 28, v * 28, 2) * 0.25;
+        fbm(u * 8, v * 8, 3) * 0.55 + fbm(u * 28, v * 28, 2) * 0.25 + trowel(u, v);
       maps = {
-        normal: heightToNormalTexture('n:plaster', 256, stucco, 0.85),
+        normal: heightToNormalTexture('n:plaster', 512, stucco, 0.85),
         roughness: roughnessTexture(
           'r:plaster',
-          128,
+          256,
           (u, v) => 0.8 + 0.14 * fbm(u * 7, v * 7, 2),
         ),
         normalScale: 0.16,
@@ -504,7 +513,7 @@ export function texturedPbrMaterial(
   repeatY: number,
   opts: PbrOptions & { clearcoat?: number; clearcoatRoughness?: number } = {},
 ): THREE.MeshStandardMaterial {
-  const key = `${kind}|${colorMap.uuid}|${repeatX}|${repeatY}|${opts.envMapIntensity ?? ''}|${opts.normalStrength ?? ''}|${opts.clearcoat ?? ''}|${opts.clearcoatRoughness ?? ''}`;
+  const key = `${kind}|${colorMap.uuid}|${repeatX}|${repeatY}|${opts.envMapIntensity ?? ''}|${opts.normalStrength ?? ''}|${opts.clearcoat ?? ''}|${opts.clearcoatRoughness ?? ''}|${String(opts.color ?? '')}|${String(opts.roughness ?? '')}|${String(opts.metalness ?? '')}|${String(opts.emissive ?? '')}|${String(opts.emissiveIntensity ?? '')}`;
   const hit = tintedMaterialCache.get(key);
   if (hit) return hit;
   const maps = getSurfaceMaps(kind);
@@ -577,6 +586,46 @@ function colorCanvasTexture(
   tex.needsUpdate = true;
   colorTextures.set(key, tex);
   return tex;
+}
+
+/** Shingled roof material, tinted with the roof colour. */
+export function roofMaterial(color: string): THREE.MeshStandardMaterial {
+  return texturedPbrMaterial('concrete', roofTexture(), 4, 3, {
+    color,
+    normalStrength: 0.5,
+    envMapIntensity: 0.55,
+    roughness: 0.93,
+  });
+}
+
+/** Clapboard house siding, tinted with the facade colour. */
+export function sidingMaterial(color: string): THREE.MeshStandardMaterial {
+  return texturedPbrMaterial('plaster', sidingTexture(), 2, 3, {
+    color,
+    normalStrength: 0.32,
+    envMapIntensity: 0.7,
+    roughness: 0.94,
+  });
+}
+
+/** Reflective glazing shared by townhouse windows. */
+export function windowGlassMaterial(): THREE.MeshStandardMaterial {
+  const key = 'window-glass';
+  const hit = materialCache.get(key);
+  if (hit) return hit;
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: '#5d7d86',
+    roughness: 0.1,
+    metalness: 0.32,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.6,
+    emissive: new THREE.Color('#3a5a5c'),
+    emissiveIntensity: 0.22,
+  });
+  mat.name = 'window-glass';
+  materialCache.set(key, mat);
+  return mat;
 }
 
 export function grassGroundMaterial(repeat = 24): THREE.MeshStandardMaterial {

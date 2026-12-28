@@ -12,7 +12,20 @@ import {
   texturedRugMaterial,
 } from './materials';
 import { attach, bakeStatic, box, capsule, cyl, discGeo, lathe, leaf, rbox, ring, sph, torus, tube, type Place } from './modelKit';
-import { clockFaceTexture, rugTexture, textTexture } from './textures';
+import { canvasTexture, clockFaceTexture, rugTexture, textTexture } from './textures';
+
+/** Placement of the live register screen, shared with the World overlay. */
+export const CASHIER_REG = {
+  baseX: 0.1,
+  baseZ: -0.04,
+  topY: 0.96,
+  headLocalY: 0.3,
+  headLocalZ: -0.075,
+  headRotX: 0.26,
+  screenLocalZ: -0.0335,
+  screenW: 0.348,
+  screenH: 0.228,
+} as const;
 
 // Warm, cohesive tea-shop palette shared by every model.
 const OAK = '#b9824f';
@@ -87,6 +100,89 @@ function screenPlane(parent: THREE.Object3D, tex: THREE.Texture, w: number, h: n
   m.userData.noShadow = true;
   parent.add(m);
   return m;
+}
+
+function readerScreenTexture(): THREE.Texture {
+  return canvasTexture('pay-reader-screen', 320, 152, (ctx, w, h) => {
+    ctx.fillStyle = '#0f2b27';
+    ctx.fillRect(0, 0, w, h);
+    const sheen = ctx.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, 'rgba(140,210,196,0.22)');
+    sheen.addColorStop(0.55, 'rgba(20,60,54,0.05)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.28)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c9a35a';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    // Contactless waves.
+    ctx.strokeStyle = '#c8efe3';
+    ctx.lineCap = 'round';
+    for (let i = 1; i <= 3; i++) {
+      ctx.lineWidth = 7 - i;
+      ctx.beginPath();
+      ctx.arc(48, h / 2, i * 12, -0.68, 0.68);
+      ctx.stroke();
+    }
+    // Chip glyph.
+    ctx.fillStyle = '#d9b25e';
+    ctx.fillRect(92, h / 2 - 17, 42, 34);
+    ctx.strokeStyle = '#a9843a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(92, h / 2);
+    ctx.lineTo(134, h / 2);
+    ctx.moveTo(106, h / 2 - 17);
+    ctx.lineTo(106, h / 2 + 17);
+    ctx.moveTo(120, h / 2 - 17);
+    ctx.lineTo(120, h / 2 + 17);
+    ctx.stroke();
+    // Prompt and status dots.
+    ctx.fillStyle = '#f2ead6';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = "700 36px Georgia, 'Times New Roman', serif";
+    ctx.fillText('TAP CARD', 220, h / 2 - 12);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i === 0 ? '#7be0a0' : 'rgba(242,234,214,0.4)';
+      ctx.beginPath();
+      ctx.arc(196 + i * 22, h / 2 + 34, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+function receiptTexture(): THREE.Texture {
+  return canvasTexture('printer-receipt', 140, 240, (ctx, w, h) => {
+    ctx.fillStyle = '#fbf6ea';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+      const x = Math.abs(Math.sin(i * 3.7) * 43758.5) % 1;
+      const y = Math.abs(Math.sin(i * 9.1) * 12543.1) % 1;
+      ctx.fillStyle = `rgba(120,100,70,${0.03 + (i % 3) * 0.015})`;
+      ctx.fillRect(x * w, y * h, 2, 1);
+    }
+    ctx.fillStyle = '#2e6b63';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = "700 17px Georgia, 'Times New Roman', serif";
+    ctx.fillText('TEA SHOP', w / 2, 22);
+    ctx.fillRect(18, 34, w - 36, 2);
+    ctx.fillStyle = '#5d5344';
+    ctx.font = "600 11px Arial, sans-serif";
+    for (let i = 0; i < 8; i++) {
+      const y = 52 + i * 17;
+      ctx.fillRect(16, y, 52 + (i % 3) * 14, 2);
+      ctx.fillRect(w - 44, y, 26, 2);
+    }
+    ctx.fillRect(16, 198, w - 32, 2);
+    ctx.fillStyle = '#2e2921';
+    ctx.font = "700 14px Georgia, 'Times New Roman', serif";
+    ctx.textAlign = 'left';
+    ctx.fillText('TOTAL', 16, 218);
+    ctx.textAlign = 'right';
+    ctx.fillText('$11.25', w - 16, 218);
+  });
 }
 
 /**
@@ -400,79 +496,112 @@ function buildCashier(g: THREE.Group, item: PlacedItem): void {
 
   // Register terminal, grounded on the counter top at y 0.96.
   const r = new THREE.Group();
-  r.position.set(0.1, 0.96, -0.04);
+  r.position.set(CASHIER_REG.baseX, CASHIER_REG.topY, CASHIER_REG.baseZ);
   g.add(r);
-  rbox(r, 0.4, 0.08, 0.3, 0.022, CHAR, 0, 0.04, 0, P);
-  rbox(r, 0.36, 0.014, 0.26, 0.01, '#394246', 0, 0.086, 0, P);
-  rbox(r, 0.31, 0.008, 0.21, 0.006, '#4b565b', 0, 0.096, 0.015, P);
-  rbox(r, 0.36, 0.014, 0.01, 0.004, BRASS, 0, 0.04, -0.152, M);
-  rbox(r, 0.36, 0.014, 0.01, 0.004, BRASS, 0, 0.04, 0.152, M);
+  // Cash drawer base: rounded shell, top plate, brass trim and drawer pull.
+  rbox(r, 0.43, 0.08, 0.33, 0.026, '#283034', 0, 0.04, 0, P);
+  rbox(r, 0.4, 0.02, 0.31, 0.012, '#3a4448', 0, 0.088, 0, P);
+  rbox(r, 0.37, 0.008, 0.008, 0.003, BRASS, 0, 0.05, -0.167, M);
+  rbox(r, 0.13, 0.016, 0.014, 0.005, BRASS, 0, 0.072, -0.169, M);
+  for (const sx of [-0.15, 0.15]) rbox(r, 0.05, 0.026, 0.008, 0.003, '#3a4448', sx, 0.024, -0.167, P);
+  // Raised keypad tray with soft-touch keys.
+  rbox(r, 0.35, 0.012, 0.2, 0.01, '#2f383c', 0, 0.103, 0.025, P);
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 5; col++) {
-      const kc = row === 2 && col === 4 ? COPPER : row === 0 && col === 0 ? '#e0b85a' : row === 0 && col === 4 ? TEAL_L : '#d9d5c8';
-      rbox(r, 0.038, 0.014, 0.038, 0.008, kc, -0.1 + col * 0.05, 0.106, -0.032 + row * 0.048, P);
+      const kc = row === 2 && col === 4 ? COPPER : row === 0 && col === 0 ? '#e0b85a' : row === 0 && col === 4 ? TEAL_L : '#ddd7c8';
+      rbox(r, 0.05, 0.014, 0.042, 0.008, kc, -0.108 + col * 0.054, 0.116, -0.034 + row * 0.052, P);
     }
   }
-  // Stand with a brass collar under the display head.
-  rbox(r, 0.085, 0.14, 0.075, 0.02, CHAR, 0, 0.15, -0.075, P);
-  rbox(r, 0.1, 0.018, 0.09, 0.008, BRASS, 0, 0.224, -0.075, M);
-  const head = new THREE.Group();
-  head.position.set(0, 0.255, -0.045);
-  head.rotation.x = 0.22;
-  rbox(head, 0.4, 0.28, 0.055, 0.022, CHAR, 0, 0, 0, P);
-  rbox(head, 0.36, 0.24, 0.012, 0.014, '#15191b', 0, 0, -0.029, P);
-  // Brass bezel around the live screen plane.
-  rbox(head, 0.384, 0.012, 0.012, 0.005, BRASS, 0, 0.128, -0.032, M);
-  rbox(head, 0.384, 0.012, 0.012, 0.005, BRASS, 0, -0.128, -0.032, M);
-  rbox(head, 0.012, 0.24, 0.012, 0.005, BRASS, -0.186, 0, -0.032, M);
-  rbox(head, 0.012, 0.24, 0.012, 0.005, BRASS, 0.186, 0, -0.032, M);
-  const tex = item.modules.autoCashier
-    ? textTexture(copy.world3d.auto, { bg: '#d7efe9', fg: '#1f4b4c', size: 64 })
-    : textTexture(copy.world3d.pay, { bg: '#f6ecd8', fg: '#3a3127', size: 64 });
-  // The register screen faces the cashier, not the customer queue.
-  screenPlane(head, tex, 0.3, 0.18, 0, 0, -0.036, 0, Math.PI);
-  rbox(head, 0.42, 0.03, 0.064, 0.012, BRASS, 0, 0.152, 0, M);
-  sph(head, 0.007, '#8fe3b0', 0.17, 0.152, -0.03, 8, 6, { ...P, mat: { emissive: 0x2f8f55, emissiveIntensity: 0.8 } });
-  // Back of the display faces the customer: vent slats and a small brass plate.
-  for (let i = 0; i < 3; i++) rbox(head, 0.22, 0.012, 0.008, 0.004, '#3a4448', 0, -0.055 + i * 0.05, 0.031, P);
-  rbox(head, 0.12, 0.022, 0.008, 0.005, BRASS, 0, 0.095, 0.031, M);
-  r.add(head);
+  // Pedestal and neck sit behind the monitor, linked by a brass hinge bar.
+  rbox(r, 0.21, 0.06, 0.17, 0.02, '#283034', 0, 0.128, -0.015, P);
+  rbox(r, 0.16, 0.13, 0.05, 0.016, '#283034', 0, 0.21, -0.005, P);
+  rbox(r, 0.14, 0.09, 0.06, 0.014, '#283034', 0, 0.275, -0.045, P);
+  cyl(r, 0.023, 0.023, 0.2, BRASS, 0, 0.262, -0.058, 14, { ...M, rz: Math.PI / 2 });
+  for (const sx of [-0.102, 0.102]) cyl(r, 0.03, 0.03, 0.018, BRASS, sx, 0.262, -0.058, 12, { ...M, rz: Math.PI / 2 });
 
-  // Card reader on the counter, to the cashier's right.
+  const head = new THREE.Group();
+  head.position.set(0, CASHIER_REG.headLocalY, CASHIER_REG.headLocalZ);
+  head.rotation.x = CASHIER_REG.headRotX;
+  r.add(head);
+  // Monitor shell with a recessed glass panel and a slim brass bezel.
+  rbox(head, 0.404, 0.288, 0.056, 0.022, '#283034', 0, 0, 0, P);
+  rbox(head, 0.36, 0.244, 0.012, 0.014, '#0c1214', 0, 0, -0.026, P);
+  for (const sy of [-1, 1]) rbox(head, 0.384, 0.008, 0.014, 0.004, BRASS, 0, sy * 0.123, -0.029, M);
+  for (const sx of [-1, 1]) rbox(head, 0.008, 0.244, 0.014, 0.004, BRASS, sx * 0.18, 0, -0.029, M);
+  // Brass light bar and status LED on top of the monitor.
+  rbox(head, 0.424, 0.03, 0.066, 0.012, BRASS, 0, 0.156, 0, M);
+  sph(head, 0.007, '#8fe3b0', 0.17, 0.156, -0.034, 8, 6, { ...P, mat: { emissive: 0x2f8f55, emissiveIntensity: 0.8 } });
+  // Power key below the glass.
+  rbox(head, 0.05, 0.014, 0.008, 0.004, '#465257', 0, -0.132, -0.03, P);
+  // Customer-facing display, badge and vent slats on the back of the monitor.
+  rbox(head, 0.3, 0.115, 0.012, 0.01, '#141b1e', 0, 0.058, 0.031, P);
+  const custDisplay = new THREE.Mesh(
+    planeGeo(0.27, 0.088),
+    screenMaterial(textTexture('TEA SHOP', { w: 320, h: 104, bg: '#143632', fg: '#f0d69a', size: 44, border: '#6f5c36' })),
+  );
+  custDisplay.position.set(0, 0.058, 0.0385);
+  custDisplay.userData.noShadow = true;
+  head.add(custDisplay);
+  rbox(head, 0.14, 0.02, 0.008, 0.005, BRASS, 0, -0.018, 0.031, M);
+  for (let i = 0; i < 3; i++) rbox(head, 0.24, 0.012, 0.008, 0.004, '#3a4448', 0, -0.056 - i * 0.032, 0.03, P);
+
+  // Card reader on the counter, to the cashier's right: weighted base and angled console.
   const card = new THREE.Group();
-  card.position.set(-0.34, 0.96, 0.21);
+  card.position.set(-0.34, 0.96, 0.2);
   card.rotation.y = -0.22;
   g.add(card);
-  rbox(card, 0.18, 0.03, 0.23, 0.014, '#1f4b46', 0, 0.015, 0, P);
-  rbox(card, 0.16, 0.04, 0.105, 0.012, TEAL_D, 0, 0.05, 0.062, P);
-  for (let i = 0; i < 3; i++) {
-    rbox(card, 0.04, 0.012, 0.03, 0.006, i === 2 ? COPPER : '#e4dccb', -0.05 + i * 0.05, 0.076, 0.075, P);
+  rbox(card, 0.19, 0.022, 0.23, 0.012, '#173b36', 0, 0.011, 0, P);
+  rbox(card, 0.178, 0.008, 0.218, 0.006, '#21514b', 0, 0.025, 0, P);
+  const face = new THREE.Group();
+  face.position.set(0, 0.107, 0.005);
+  face.rotation.x = -0.55;
+  card.add(face);
+  rbox(face, 0.168, 0.052, 0.22, 0.02, '#25564f', 0, 0, 0, { ...P, mat: { roughness: 0.28, clearcoat: 0.45, clearcoatRoughness: 0.2 } });
+  // Display glass and contactless pad sit on the upper half, tilted toward the cashier.
+  rbox(face, 0.148, 0.008, 0.075, 0.008, '#0d1517', 0, 0.027, 0.055, P);
+  const readerScreen = new THREE.Mesh(planeGeo(0.132, 0.062), screenMaterial(readerScreenTexture()));
+  readerScreen.position.set(0, 0.032, 0.055);
+  readerScreen.rotation.x = -Math.PI / 2;
+  readerScreen.userData.noShadow = true;
+  face.add(readerScreen);
+  // Keypad: four rows of soft keys with coloured action keys on the bottom row.
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 3; col++) {
+      const kc = row === 3 ? (col === 0 ? COPPER : col === 1 ? '#e0b85a' : '#7fb9a8') : '#e4dccb';
+      rbox(face, 0.034, 0.008, 0.022, 0.005, kc, -0.039 + col * 0.039, 0.03, -0.078 + row * 0.026, P);
+    }
   }
-  cyl(card, 0.03, 0.03, 0.006, '#234f49', 0, 0.073, 0.005, 16, P);
-  ring(card, 0.02, 0.003, '#8fd6c8', 0, 0.077, 0.005, { ...P, mat: { emissive: 0x2a6b61, emissiveIntensity: 0.5 } }, 6, 16);
-  const crHead = new THREE.Group();
-  crHead.position.set(0, 0.085, -0.035);
-  crHead.rotation.set(0.55, Math.PI, 0);
-  card.add(crHead);
-  rbox(crHead, 0.17, 0.125, 0.032, 0.014, TEAL_D, 0, 0, 0, P);
-  screenPlane(crHead, textTexture(copy.world3d.pay, { bg: '#12332f', fg: '#c6e9df', size: 64 }), 0.135, 0.085, 0, 0.016, 0.017);
-  rbox(crHead, 0.145, 0.008, 0.006, 0.003, BRASS, 0, -0.05, 0.017, M);
+  // Card slot at the front lip and status LEDs beside the screen.
+  rbox(face, 0.1, 0.007, 0.012, 0.003, '#0b1011', 0, 0.027, -0.101, P);
+  for (let i = 0; i < 3; i++) {
+    sph(face, 0.006, i === 0 ? '#7be0a0' : '#9fb7ac', -0.062 + i * 0.018, 0.028, 0.004, 8, 6, { ...P, mat: { emissive: i === 0 ? 0x2f8f55 : 0x000000, emissiveIntensity: 0.75 } });
+  }
+  // Curled connection cable to the register.
+  tube(card, [[0.06, 0.045, 0.09], [0.12, 0.024, 0.105], [0.18, 0.01, 0.075], [0.21, 0.008, 0.04]], 0.009, '#1c2426', P, 14, 6);
 
   // Receipt printer on the counter, to the cashier's left, with a curled slip.
   const pr = new THREE.Group();
   pr.position.set(0.38, 0.96, 0.2);
   pr.rotation.y = 0.1;
   g.add(pr);
-  rbox(pr, 0.14, 0.105, 0.17, 0.024, IRON, 0, 0.0525, 0, P);
-  rbox(pr, 0.13, 0.028, 0.155, 0.012, '#566268', 0, 0.112, 0.004, P);
-  rbox(pr, 0.1, 0.01, 0.026, 0.005, '#15191b', 0, 0.127, -0.032, P);
-  const paper = box(pr, 0.085, 0.14, 0.003, '#fbf6e8', 0, 0.188, -0.012, { ...P, rx: 0.3 });
-  paper.userData.noShadow = true;
-  for (const [w, y, x] of [[0.055, 0.035, 0], [0.04, 0.015, -0.007], [0.05, -0.008, 0]] as const) {
-    box(paper, w, 0.005, 0.002, '#8a7f6b', x, y, 0.0022, P).userData.noShadow = true;
-  }
-  sph(pr, 0.006, '#7be0a0', 0.055, 0.06, -0.088, 8, 6, { ...P, mat: { emissive: 0x2f8f55, emissiveIntensity: 0.8 } });
-  rbox(pr, 0.028, 0.01, 0.008, 0.003, '#d9d5c8', -0.045, 0.06, -0.088, P);
+  rbox(pr, 0.16, 0.092, 0.18, 0.028, '#333c41', 0, 0.048, 0, P);
+  rbox(pr, 0.152, 0.032, 0.172, 0.014, '#4b565b', 0, 0.099, 0, P);
+  rbox(pr, 0.118, 0.007, 0.022, 0.003, '#101516', 0, 0.116, -0.05, P);
+  rbox(pr, 0.124, 0.006, 0.026, 0.003, BRASS, 0, 0.12, -0.056, M);
+  const slipTex = receiptTexture();
+  const slipLow = new THREE.Mesh(planeGeo(0.09, 0.07), paperMaterial(slipTex));
+  slipLow.position.set(0, 0.148, -0.045);
+  slipLow.rotation.set(-0.28, Math.PI, 0);
+  slipLow.userData.noShadow = true;
+  pr.add(slipLow);
+  const slipCurl = new THREE.Mesh(planeGeo(0.09, 0.05), paperMaterial(slipTex));
+  slipCurl.position.set(0, 0.2008, -0.0708);
+  slipCurl.rotation.set(-0.7, Math.PI, 0);
+  slipCurl.userData.noShadow = true;
+  pr.add(slipCurl);
+  sph(pr, 0.006, '#7be0a0', 0.058, 0.052, -0.092, 8, 6, { ...P, mat: { emissive: 0x2f8f55, emissiveIntensity: 0.8 } });
+  rbox(pr, 0.03, 0.01, 0.008, 0.003, '#d9d5c8', -0.05, 0.052, -0.092, P);
+  rbox(pr, 0.06, 0.014, 0.006, 0.003, BRASS, 0, 0.092, -0.09, M);
 
   // A cup on a saucer beside the register and a small brass bell in the corner.
   addCup(g, 0.38, 0.96, -0.02, { scale: 0.55, rot: 0.7 });
@@ -1261,6 +1390,62 @@ function buildGrowPlot(g: THREE.Group, item: PlacedItem): void {
 // Automation props
 // ---------------------------------------------------------------------------
 
+function autoOrderScreenTexture(): THREE.Texture {
+  return canvasTexture('auto-order-screen', 480, 560, (ctx, w, h) => {
+    ctx.fillStyle = '#f6ecd8';
+    ctx.fillRect(0, 0, w, h);
+    // Deep teal header band with the screen title.
+    ctx.fillStyle = '#244340';
+    ctx.fillRect(0, 0, w, 96);
+    ctx.fillStyle = '#d7b472';
+    ctx.fillRect(0, 96, w, 5);
+    ctx.fillStyle = '#f2e6c8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = "700 36px Georgia, 'Times New Roman', serif";
+    const title = copy.world3d.autoOrder.replace('\n', ' ').toUpperCase();
+    ctx.fillText(title, w / 2, 50);
+    // Order lines with prices and selection dots.
+    const rows: [string, string][] = [
+      ['Green Cloud', '5'],
+      ['Cozy Chamomile', '5'],
+      ['Lively Lemon', '6'],
+      ['Zingy Ginger', '6'],
+      ['Cool Mint', '6'],
+      ['Sweet Chai', '6'],
+    ];
+    rows.forEach(([name, price], i) => {
+      const y = 140 + i * 52;
+      ctx.fillStyle = i === 1 ? '#2e6b63' : '#e4d7ba';
+      ctx.beginPath();
+      ctx.arc(48, y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a3127';
+      ctx.textAlign = 'left';
+      ctx.font = "600 26px Georgia, 'Times New Roman', serif";
+      ctx.fillText(name, 78, y + 2);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#8a5a2c';
+      ctx.fillText(`$${price}`, w - 34, y + 2);
+      ctx.fillStyle = 'rgba(90,70,40,0.14)';
+      ctx.fillRect(34, y + 24, w - 68, 2);
+    });
+    // Order button and footer status strip.
+    ctx.fillStyle = '#c9a35a';
+    ctx.fillRect(56, 462, w - 112, 56);
+    ctx.fillStyle = '#244340';
+    ctx.textAlign = 'center';
+    ctx.font = "700 26px Georgia, 'Times New Roman', serif";
+    ctx.fillText('PLACE ORDER', w / 2, 491);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i === 0 ? '#7be0a0' : 'rgba(36,67,64,0.3)';
+      ctx.beginPath();
+      ctx.arc(34 + i * 20, 540, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
 function buildAutoOrder(g: THREE.Group): void {
   g.add(blobShadow(0.82, 0.68, 0.64));
   // Weighted pedestal with brass feet.
@@ -1270,21 +1455,26 @@ function buildAutoOrder(g: THREE.Group): void {
   rbox(g, 0.5, 0.56, 0.34, 0.05, TEAL, 0, 0.4, 0, { ...P, mat: { roughness: 0.32, clearcoat: 0.55, clearcoatRoughness: 0.25 } });
   rbox(g, 0.52, 0.065, 0.37, 0.025, BRASS, 0, 0.7, 0, M);
   for (let i = 0; i < 5; i++) box(g, 0.22, 0.012, 0.008, TEAL_D, 0, 0.2 + i * 0.035, 0.174, P);
-  // Angled display housing.
+  // Angled display housing with a raised glass screen.
   const screenG = new THREE.Group();
   screenG.position.set(0, 1.08, 0.025);
   rbox(screenG, 0.56, 0.68, 0.21, 0.055, CREAM_L, 0, 0, 0, P);
-  rbox(screenG, 0.5, 0.58, 0.05, 0.04, CHAR, 0, 0.015, 0.095, P);
-  screenPlane(screenG, textTexture(copy.world3d.autoOrder, { bg: '#f6ecd8', fg: '#244340', size: 60 }), 0.43, 0.51, 0, 0.02, 0.122);
+  rbox(screenG, 0.5, 0.58, 0.05, 0.04, CHAR, 0, 0.015, 0.107, P);
+  screenPlane(screenG, autoOrderScreenTexture(), 0.43, 0.51, 0, 0.02, 0.135);
   rbox(screenG, 0.54, 0.06, 0.22, 0.025, TEAL, 0, 0.34, 0, P);
   rbox(screenG, 0.5, 0.05, 0.2, 0.02, OAK_L, 0, -0.34, 0, W);
   sph(screenG, 0.035, '#d7efe9', 0, 0.34, 0.12, 12, 8, { ...P, mat: { emissive: 0x77bfb0, emissiveIntensity: 0.6 } });
+  for (const sx of [-0.287, 0.287]) rbox(screenG, 0.01, 0.5, 0.02, 0.004, BRASS, sx, 0, 0.09, M);
   g.add(screenG);
   // Card slot, receipt slot, keypad and shelf lip.
   rbox(g, 0.3, 0.1, 0.09, 0.025, CREAM, 0, 0.77, 0.21, P);
   rbox(g, 0.2, 0.008, 0.012, 0.004, CHAR, 0, 0.77, 0.262, P);
   rbox(g, 0.1, 0.008, 0.008, 0.003, '#161a1c', 0.09, 0.79, 0.264, P);
-  rbox(g, 0.14, 0.012, 0.085, 0.004, '#fbf6e8', -0.07, 0.76, 0.268, { ...P, rx: -1.3 });
+  const slip = new THREE.Mesh(planeGeo(0.13, 0.075), paperMaterial(receiptTexture()));
+  slip.position.set(-0.07, 0.775, 0.276);
+  slip.rotation.set(-0.35, 0, 0);
+  slip.userData.noShadow = true;
+  g.add(slip);
   rbox(g, 0.34, 0.025, 0.09, 0.01, OAK, 0, 0.82, 0.25, W);
   for (let i = 0; i < 4; i++) rbox(g, 0.05, 0.022, 0.035, 0.008, i === 3 ? COPPER : CREAM_L, -0.09 + i * 0.06, 0.845, 0.25, P);
   // Sensor camera, status beacon and rear cable.

@@ -70,88 +70,142 @@ function rand(seed: number): number {
 }
 
 export function woodTexture(): THREE.CanvasTexture {
-  return canvasTexture('wood-floor', 512, 512, (ctx, w, h) => {
+  return canvasTexture('wood-floor', 1024, 1024, (ctx, w, h) => {
     ctx.fillStyle = '#c4945c';
     ctx.fillRect(0, 0, w, h);
-    const plankH = 64;
-    const rows = h / plankH;
+    const rows = 16;
+    const plankH = h / rows;
     for (let row = 0; row < rows; row++) {
       const y = row * plankH;
-      const base = 178 + Math.floor(rand(row * 7.1) * 26);
-      ctx.fillStyle = `rgb(${base + 18}, ${base - 22}, ${base - 78})`;
+      // Each board gets its own honey-oak tone.
+      const t = rand(row * 7.13 + 1.7);
+      const r = Math.round(181 + t * 24);
+      const g = Math.round(137 + t * 22);
+      const b = Math.round(84 + t * 20);
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.fillRect(0, y, w, plankH);
-      // Long soft grain streaks.
-      for (let s = 0; s < 16; s++) {
-        const gy = y + 5 + rand(row * 31 + s * 5.3) * (plankH - 10);
-        const alpha = 0.05 + rand(row * 13 + s) * 0.12;
-        ctx.strokeStyle = rand(s + row) > 0.5 ? `rgba(96, 60, 30, ${alpha})` : `rgba(255, 224, 176, ${alpha * 0.8})`;
-        ctx.lineWidth = 1 + (s % 2);
+      // Broad tonal bands.
+      for (let s = 0; s < 5; s++) {
+        const by = y + 4 + rand(row * 17.3 + s * 3.1) * (plankH - 8);
+        const bh = 5 + rand(row * 5.9 + s) * 16;
+        ctx.fillStyle = s % 2 ? `rgba(255, 224, 176, ${0.035 + rand(s + row) * 0.05})` : `rgba(104, 64, 32, ${0.04 + rand(s * 2 + row) * 0.06})`;
+        ctx.fillRect(0, by, w, bh);
+      }
+      // Fine grain streaks.
+      for (let s = 0; s < 26; s++) {
+        const gy = y + 3 + rand(row * 31.7 + s * 5.3) * (plankH - 6);
+        const alpha = 0.04 + rand(row * 13.3 + s * 1.7) * 0.11;
+        const dark = rand(s * 1.9 + row * 3.7) > 0.42;
+        ctx.strokeStyle = dark ? `rgba(92, 57, 28, ${alpha})` : `rgba(255, 226, 178, ${alpha * 0.75})`;
+        ctx.lineWidth = 0.8 + (s % 3) * 0.5;
         ctx.beginPath();
         ctx.moveTo(0, gy);
-        for (let x = 0; x <= w; x += 32) {
-          ctx.lineTo(x, gy + Math.sin((x + s * 37 + row * 81) / 42) * 2.2);
+        for (let x = 0; x <= w; x += 36) {
+          ctx.lineTo(x, gy + Math.sin((x + s * 53 + row * 97) / 74) * 2.6 + Math.sin((x + s * 17) / 23) * 0.8);
         }
         ctx.stroke();
       }
-      // Knots.
-      if (rand(row * 3.7 + 2) > 0.45) {
-        const kx = 40 + rand(row * 9.3 + 4) * (w - 80);
-        const ky = y + 16 + rand(row * 5.1) * 28;
-        for (let ring = 3; ring >= 1; ring--) {
-          ctx.strokeStyle = `rgba(88, 55, 28, ${0.1 + ring * 0.05})`;
-          ctx.lineWidth = 1.4;
+      // Tiny pore specks along the grain.
+      for (let s = 0; s < 40; s++) {
+        const px = rand(row * 41.3 + s * 2.7) * w;
+        const py = y + 6 + rand(row * 23.1 + s * 4.9) * (plankH - 12);
+        ctx.fillStyle = `rgba(88, 54, 28, ${0.08 + rand(s + row * 2) * 0.12})`;
+        ctx.fillRect(px, py, 3 + rand(s * 3) * 6, 1);
+      }
+      // Occasional knots with concentric rings.
+      if (rand(row * 3.77 + 2) > 0.42) {
+        const kx = 60 + rand(row * 9.31 + 4) * (w - 120);
+        const ky = y + plankH * (0.35 + rand(row * 5.17) * 0.3);
+        const kr = 5 + rand(row * 2.3) * 5;
+        for (let ring = 4; ring >= 1; ring--) {
+          ctx.strokeStyle = `rgba(84, 52, 26, ${0.1 + (5 - ring) * 0.06})`;
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.ellipse(kx, ky, ring * 4.5, ring * 2.5, 0.2, 0, Math.PI * 2);
+          ctx.ellipse(kx, ky, kr * ring * 0.72, kr * ring * 0.4, 0.25, 0, Math.PI * 2);
           ctx.stroke();
         }
+        ctx.fillStyle = 'rgba(70, 42, 20, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(kx, ky, kr * 0.5, kr * 0.3, 0.25, 0, Math.PI * 2);
+        ctx.fill();
       }
-      // Dark plank seam and bevel highlight.
-      ctx.fillStyle = 'rgba(72, 45, 22, 0.75)';
-      ctx.fillRect(0, y, w, 2.5);
-      ctx.fillStyle = 'rgba(255, 234, 194, 0.22)';
-      ctx.fillRect(0, y + 2.5, w, 1.4);
-      const offset = (row % 3) * 86 + 12;
-      for (let x = offset; x < w; x += 170) {
-        ctx.fillStyle = 'rgba(70, 43, 22, 0.72)';
-        ctx.fillRect(x, y, 2.5, plankH);
-        ctx.fillStyle = 'rgba(255, 232, 190, 0.15)';
-        ctx.fillRect(x + 2.5, y, 1.2, plankH);
+      // Beveled seam: dark gap, soft highlight and shadow lip.
+      ctx.fillStyle = 'rgba(62, 38, 18, 0.78)';
+      ctx.fillRect(0, y, w, 3);
+      ctx.fillStyle = 'rgba(255, 236, 198, 0.25)';
+      ctx.fillRect(0, y + 3, w, 2);
+      ctx.fillStyle = 'rgba(62, 38, 18, 0.32)';
+      ctx.fillRect(0, y + plankH - 2.2, w, 2.2);
+      // Butt joints, staggered per row and wrapped across the tile.
+      const step = 210 + Math.floor(rand(row * 4.1 + 2) * 130);
+      const off = Math.floor(rand(row * 11.7 + 0.4) * step);
+      for (let x = off; x < w + step; x += step) {
+        const jx = x % w;
+        ctx.fillStyle = 'rgba(60, 36, 17, 0.78)';
+        ctx.fillRect(jx, y, 2.5, plankH);
+        ctx.fillStyle = 'rgba(255, 234, 194, 0.18)';
+        ctx.fillRect(jx + 2.5, y + 3, 1.4, plankH - 5);
       }
     }
+    // Gentle overall sheen variation.
+    const sheen = ctx.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, 'rgba(255, 236, 200, 0.06)');
+    sheen.addColorStop(0.5, 'rgba(255, 236, 200, 0)');
+    sheen.addColorStop(1, 'rgba(70, 40, 18, 0.06)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
   });
 }
 
 export function backFloorTexture(): THREE.CanvasTexture {
-  return canvasTexture('back-floor', 512, 512, (ctx, w, h) => {
-    const cell = 128;
+  return canvasTexture('back-floor', 1024, 1024, (ctx, w, h) => {
+    const cell = 256;
     for (let y = 0; y < h; y += cell) {
       for (let x = 0; x < w; x += cell) {
         const alt = ((x / cell + y / cell) % 2) === 0;
         const grad = ctx.createLinearGradient(x, y, x + cell, y + cell);
         if (alt) {
-          grad.addColorStop(0, '#cfc2aa');
-          grad.addColorStop(1, '#b9ab92');
+          grad.addColorStop(0, '#d3c6ad');
+          grad.addColorStop(0.5, '#c6b89e');
+          grad.addColorStop(1, '#b4a58b');
         } else {
-          grad.addColorStop(0, '#8e9d8d');
-          grad.addColorStop(1, '#78897b');
+          grad.addColorStop(0, '#93a291');
+          grad.addColorStop(0.5, '#879788');
+          grad.addColorStop(1, '#748577');
         }
         ctx.fillStyle = grad;
         ctx.fillRect(x, y, cell, cell);
-        // Terrazzo-like flecks.
-        for (let i = 0; i < 28; i++) {
-          const fx = x + 6 + rand(x * 0.31 + y + i * 3.1) * (cell - 12);
-          const fy = y + 6 + rand(y * 0.17 + x + i * 7.7) * (cell - 12);
-          ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 248, 232, 0.22)' : 'rgba(72, 64, 50, 0.13)';
+        // Soft cloudy mottling inside each tile.
+        for (let i = 0; i < 4; i++) {
+          const cx = x + 30 + rand(x * 0.07 + y * 0.03 + i * 5.1) * (cell - 60);
+          const cy = y + 30 + rand(y * 0.09 + x * 0.02 + i * 7.3) * (cell - 60);
+          const cr = 36 + rand(i + x * 0.01 + y * 0.02) * 48;
+          const mg = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr);
+          mg.addColorStop(0, alt ? 'rgba(255,250,238,0.16)' : 'rgba(220,236,224,0.14)');
+          mg.addColorStop(1, 'rgba(255,250,238,0)');
+          ctx.fillStyle = mg;
+          ctx.fillRect(x, y, cell, cell);
+        }
+        // Terrazzo chips and flecks.
+        for (let i = 0; i < 110; i++) {
+          const fx = x + 8 + rand(x * 0.31 + y + i * 3.1) * (cell - 16);
+          const fy = y + 8 + rand(y * 0.17 + x + i * 7.7) * (cell - 16);
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 249, 234, 0.26)' : i % 3 === 1 ? 'rgba(72, 64, 50, 0.14)' : 'rgba(150, 130, 100, 0.12)';
           ctx.beginPath();
-          ctx.ellipse(fx, fy, 1.5 + (i % 3), 0.9 + (i % 2), i * 0.7, 0, Math.PI * 2);
+          ctx.ellipse(fx, fy, 1.2 + (i % 4) * 0.8, 0.8 + (i % 3) * 0.5, i * 0.7, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.fillStyle = 'rgba(255, 250, 238, 0.18)';
-        ctx.fillRect(x + 2, y + 2, cell - 4, 3);
+        // Raised tile edge: highlight top-left, shadow bottom-right.
+        ctx.fillStyle = 'rgba(255, 250, 238, 0.22)';
+        ctx.fillRect(x + 4, y + 4, cell - 8, 4);
+        ctx.fillRect(x + 4, y + 4, 4, cell - 8);
+        ctx.fillStyle = 'rgba(64, 52, 38, 0.2)';
+        ctx.fillRect(x + 4, y + cell - 8, cell - 8, 4);
+        ctx.fillRect(x + cell - 8, y + 4, 4, cell - 8);
       }
     }
-    ctx.strokeStyle = '#8a7d68';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(112, 100, 82, 0.9)';
+    ctx.lineWidth = 5;
     for (let i = 0; i <= w; i += cell) {
       ctx.beginPath();
       ctx.moveTo(i, 0);
@@ -161,6 +215,65 @@ export function backFloorTexture(): THREE.CanvasTexture {
       ctx.moveTo(0, i);
       ctx.lineTo(w, i);
       ctx.stroke();
+    }
+  });
+}
+
+/** Near-white shingle pattern; tint it with the material colour for roof tiles. */
+export function roofTexture(): THREE.CanvasTexture {
+  return canvasTexture('roof-shingle', 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#f4f0e8';
+    ctx.fillRect(0, 0, w, h);
+    const rows = 4;
+    const rh = h / rows;
+    const cols = 4;
+    const cw = w / cols;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      const off = (r % 2) * cw * 0.5;
+      ctx.fillStyle = 'rgba(70, 62, 54, 0.5)';
+      ctx.fillRect(0, y, w, rh);
+      for (let c = -1; c <= cols; c++) {
+        const x = c * cw + off;
+        const tone = 0.86 + rand(r * 7.3 + c * 2.9 + 1.3) * 0.14;
+        const v = Math.round(250 * tone);
+        ctx.fillStyle = `rgb(${v}, ${Math.round(v * 0.985)}, ${Math.round(v * 0.95)})`;
+        ctx.fillRect(x + 2, y + 2, cw - 4, rh - 5);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(x + 2, y + 2, cw - 4, 2);
+        ctx.fillStyle = 'rgba(48, 40, 32, 0.32)';
+        ctx.fillRect(x + cw - 3, y + 2, 2, rh - 5);
+      }
+      ctx.fillStyle = 'rgba(40, 32, 26, 0.42)';
+      ctx.fillRect(0, y + rh - 4, w, 4);
+    }
+  });
+}
+
+/** Near-white clapboard pattern; tint it with the material colour for house walls. */
+export function sidingTexture(): THREE.CanvasTexture {
+  return canvasTexture('house-siding', 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#f7f4ee';
+    ctx.fillRect(0, 0, w, h);
+    const rows = 8;
+    const rh = h / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      const t = rand(r * 5.3 + 0.9);
+      const c = Math.round(234 + t * 18);
+      ctx.fillStyle = `rgb(${c}, ${c}, ${Math.min(255, c - 4)})`;
+      ctx.fillRect(0, y, w, rh);
+      // Soft grain streaks along the board.
+      for (let s = 0; s < 10; s++) {
+        const gy = y + 4 + rand(r * 9.1 + s * 2.3) * (rh - 8);
+        ctx.fillStyle = s % 2 ? `rgba(255,255,255,${0.03 + rand(s) * 0.03})` : `rgba(90,80,70,${0.03 + rand(s + r) * 0.04})`;
+        ctx.fillRect(0, gy, w, 1 + (s % 2));
+      }
+      // Lap shadow under each board and a soft top highlight.
+      ctx.fillStyle = 'rgba(54, 46, 38, 0.3)';
+      ctx.fillRect(0, y + rh - 5, w, 5);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+      ctx.fillRect(0, y + 1, w, 2);
     }
   });
 }
