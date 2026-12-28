@@ -536,10 +536,10 @@ function buildBooth(g: THREE.Group): void {
   addTeapot(g, -0.18, 0.797, -0.04, { scale: 0.52, color: '#e9dfc9', rot: 0.4 });
   addCup(g, 0.24, 0.797, 0.17, { scale: 0.92, rot: -0.5 });
   addCup(g, 0.26, 0.797, -0.18, { scale: 0.92, rot: 0.4, tea: '#b4773f' });
-  cyl(g, 0.03, 0.035, 0.11, STEEL, -0.3, 0.86, 0.19, 12, M);
-  sph(g, 0.035, STEEL, -0.3, 0.925, 0.19, 12, 8, M);
-  cyl(g, 0.03, 0.035, 0.11, WALNUT_D, -0.3, 0.86, 0.27, 12, W);
-  sph(g, 0.035, WALNUT_D, -0.3, 0.925, 0.27, 12, 8, W);
+  cyl(g, 0.03, 0.035, 0.11, STEEL, -0.3, 0.85, 0.19, 12, M);
+  sph(g, 0.035, STEEL, -0.3, 0.915, 0.19, 12, 8, M);
+  cyl(g, 0.03, 0.035, 0.11, WALNUT_D, -0.3, 0.85, 0.27, 12, W);
+  sph(g, 0.035, WALNUT_D, -0.3, 0.915, 0.27, 12, 8, W);
   rbox(g, 0.16, 0.07, 0.1, 0.016, OAK, 0.34, 0.83, -0.02, W);
   for (let i = 0; i < 4; i++) rbox(g, 0.025, 0.065, 0.008, 0.004, '#fbf3df', 0.29 + i * 0.032, 0.895, -0.02, P);
   // Small banker lamp with a glowing shade.
@@ -603,13 +603,13 @@ function buildChopping(g: THREE.Group): void {
   sph(g, 0.06, '#7da05b', -0.29, 0.98, -0.14, 12, 8, { surface: 'foliage' });
   sph(g, 0.055, '#e6bd55', -0.22, 0.975, -0.11, 12, 8, { surface: 'foliage' });
   sph(g, 0.05, '#d98a3d', -0.24, 0.97, -0.19, 12, 8, { surface: 'foliage' });
-  // Hanging herb bundle on a small hook.
+  // Crock of fresh herb sprigs on the counter, in front of the board.
+  lathe(g, [[0.001, 0], [0.05, 0], [0.064, 0.018], [0.07, 0.105], [0.06, 0.125], [0.05, 0.125], [0.046, 0.105], [0.001, 0.095]], TEAL, 0.3, 0.934, 0.27, 18, { ...C, mat: { roughness: 0.3, clearcoat: 0.4 } });
+  ring(g, 0.064, 0.008, BRASS, 0.3, 1.05, 0.27, M, 5, 18);
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * 0.7 - 0.35;
-    leaf(g, 0.2, 0.085, i % 2 ? '#5f8a58' : '#739c64', 0.24 + Math.sin(a) * 0.04, 1.08, 0.2, 0.4, Math.PI - a, 0.2, { surface: 'foliage' });
+    const a = (i / 5) * 1.6 - 0.8;
+    leaf(g, 0.2, 0.085, i % 2 ? '#5f8a58' : '#739c64', 0.3 + Math.sin(a) * 0.03, 1.13, 0.27 + Math.cos(a) * 0.02, a, 0.7, 0.15, { surface: 'foliage' });
   }
-  tube(g, [[0.24, 1.34, 0.2], [0.24, 1.28, 0.2], [0.24, 1.2, 0.2]], 0.014, OAK_L, W, 8, 6);
-  sph(g, 0.025, BRASS, 0.24, 1.1, 0.2, 10, 8, M);
 }
 
 function buildGrinder(g: THREE.Group): void {
@@ -677,10 +677,10 @@ function buildPress(g: THREE.Group): void {
   torus(g, 0.07, 0.014, glassMaterial(), 0.3 + 0.135, 1.08, 0.02, { noShadow: true, keep: true, ry: 0.2 }, 6, 18);
   // Whole and cut lemons.
   for (const [x, z, y, cut] of [
-    [0.22, 0.24, 0.94, 0],
-    [0.33, 0.25, 0.94, 1],
-    [0.1, 0.26, 0.94, 0],
-    [0.4, -0.16, 0.94, 0],
+    [0.22, 0.24, 0.906, 0],
+    [0.33, 0.25, 0.906, 1],
+    [0.1, 0.26, 0.906, 0],
+    [0.4, -0.16, 0.906, 0],
   ] as [number, number, number, number][]) {
     const lem = new THREE.Group();
     lem.position.set(x, y, z);
@@ -722,7 +722,7 @@ function buildShelfPacks(g: THREE.Group, item: PlacedItem): void {
     const n = item.shelf[id] ?? 0;
     for (let i = 0; i < n && packs.length < 12; i++) packs.push(id);
   }
-  const rows = [0.465, 1.005];
+  const rows = [0.415, 0.95];
   packs.forEach((pack, idx) => {
     const row = Math.floor(idx / 6);
     const col = idx % 6;
@@ -819,18 +819,21 @@ function buildStorage(g: THREE.Group): void {
   for (const x of [-0.35, 0, 0.35]) rbox(lid, 0.07, 0.055, 0.82, 0.014, WALNUT, x, 0.01, 0.41, W);
   for (const x of [-0.36, 0.36]) rbox(lid, 0.09, 0.04, 0.09, 0.012, BRASS, x, 0.035, 0.03, M);
   c.add(lid);
-  // Fill: burlap sack, produce and jars peeking above the rim.
+  // Fill: burlap sacks, produce and jars resting on the sack mound.
   lathe(c, [[0.001, 0.2], [0.2, 0.2], [0.24, 0.3], [0.245, 0.55], [0.2, 0.66], [0.12, 0.7], [0.15, 0.76], [0.1, 0.78], [0.001, 0.72]], '#b89a6d', -0.14, 0, -0.1, 20, { ...F, sx: 1, sy: 1, sz: 1 });
   ring(c, 0.1, 0.018, '#8a6d46', -0.14, 0.73, -0.1, F, 6, 18);
+  // Second sack fills the right side up to the rim so the jar and fruit sit on it.
+  rbox(c, 0.68, 0.58, 0.68, 0.04, '#b89a6d', 0, 0.36, 0, F);
+  rbox(c, 0.64, 0.06, 0.64, 0.03, '#c4a77a', 0, 0.645, 0, F);
   for (const [x, y, z, r, col] of [
-    [0.15, 0.76, 0.12, 0.09, '#7da05b'],
-    [0.27, 0.78, 0.0, 0.075, '#8aab5e'],
-    [0.1, 0.8, -0.12, 0.075, '#e6bd55'],
-    [0.23, 0.84, 0.14, 0.065, '#e8c22e'],
+    [0.14, 0.735, 0.12, 0.085, '#7da05b'],
+    [0.27, 0.72, -0.02, 0.07, '#8aab5e'],
+    [0.05, 0.72, -0.13, 0.07, '#e6bd55'],
+    [0.2, 0.8, 0.11, 0.06, '#e8c22e'],
   ] as [number, number, number, number, string][]) {
     sph(c, r, col, x, y, z, 10, 8, { surface: 'foliage' });
   }
-  addGlassJar(c, 0.24, 0.62, -0.24, 0.08, 0.21, '#a55f3b', { lid: BRASS, labelText: 'CHAI' });
+  addGlassJar(c, 0.24, 0.675, -0.24, 0.08, 0.21, '#a55f3b', { lid: BRASS, labelText: 'CHAI' });
   // Front plinth and label plate.
   rbox(c, 0.74, 0.08, 0.035, 0.015, WALNUT_D, 0, 0.2, 0.412, W);
   label(c, copy.world3d.stock, 0.36, 0.18, 0, 0.44, 0.415, { wpx: 384, hpx: 192, size: 78, border: '#6b432b' });
@@ -981,7 +984,7 @@ function buildTeaset(g: THREE.Group): void {
   torus(g, 0.03, 0.007, PORCELAIN, -0.275, 0.7, -0.14, C, 6, 14);
   // Two-tier cake stand with pastries.
   const stand = new THREE.Group();
-  stand.position.set(-0.13, 0.645, -0.22);
+  stand.position.set(-0.13, 0.628, -0.22);
   cyl(stand, 0.018, 0.03, 0.26, BRASS, 0, 0.13, 0, 14, M);
   for (const [y, r] of [[0.08, 0.115], [0.25, 0.08]] as [number, number][]) {
     lathe(stand, [[0.001, 0], [r, 0], [r + 0.012, 0.008], [r, 0.014], [0.001, 0.014]], PORCELAIN, 0, y, 0, 24, C);
@@ -990,7 +993,7 @@ function buildTeaset(g: THREE.Group): void {
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
     sph(stand, 0.035, i % 2 ? '#d98a86' : '#e8c14c', Math.cos(a) * 0.065, 0.13, Math.sin(a) * 0.065, 12, 8, { surface: 'ceramic' });
-    if (i < 3) sph(stand, 0.026, i % 2 ? '#f1e5cc' : '#b56a43', Math.cos(a + 0.5) * 0.04, 0.305, Math.sin(a + 0.5) * 0.04, 12, 8, { surface: 'ceramic' });
+    if (i < 3) sph(stand, 0.026, i % 2 ? '#f1e5cc' : '#b56a43', Math.cos(a + 0.5) * 0.04, 0.294, Math.sin(a + 0.5) * 0.04, 12, 8, { surface: 'ceramic' });
   }
   sph(stand, 0.022, BRASS, 0, 0.35, 0, 12, 10, M);
   g.add(stand);
@@ -1108,8 +1111,8 @@ function buildGrowPlot(g: THREE.Group, item: PlacedItem): void {
   rbox(g, 0.8, 0.06, 0.8, 0.02, '#5d4631', 0, 0.3, 0, { surface: 'ground' });
   const p: PlotState | null = item.plot;
   if (!p || !p.crop) {
-    // Empty plot still reads as a cared-for garden bed with a wooden marker.
-    rbox(g, 0.1, 0.015, 0.1, 0.004, BRASS, 0.33, 0.395, -0.33, M);
+    // Empty plot still reads as a cared-for garden bed with a brass marker plate.
+    rbox(g, 0.1, 0.015, 0.1, 0.004, BRASS, 0.33, 0.34, -0.33, M);
     return;
   }
   const def = INGREDIENTS[p.crop];

@@ -579,7 +579,7 @@ function colorCanvasTexture(
   return tex;
 }
 
-export function grassGroundMaterial(): THREE.MeshStandardMaterial {
+export function grassGroundMaterial(repeat = 24): THREE.MeshStandardMaterial {
   const tex = colorCanvasTexture('exterior:grass', 256, (ctx, s) => {
     const img = ctx.createImageData(s, s);
     for (let y = 0; y < s; y++) {
@@ -598,10 +598,10 @@ export function grassGroundMaterial(): THREE.MeshStandardMaterial {
     }
     ctx.putImageData(img, 0, 0);
   });
-  return texturedPbrMaterial('grass', tex, 24, 24, { normalStrength: 0.28, envMapIntensity: 0.55 });
+  return texturedPbrMaterial('grass', tex, repeat, repeat, { normalStrength: 0.28, envMapIntensity: 0.55 });
 }
 
-export function sidewalkMaterial(): THREE.MeshStandardMaterial {
+export function sidewalkMaterial(repeatX = 10): THREE.MeshStandardMaterial {
   const tex = colorCanvasTexture('exterior:sidewalk', 256, (ctx, s) => {
     const img = ctx.createImageData(s, s);
     for (let y = 0; y < s; y++) {
@@ -620,10 +620,10 @@ export function sidewalkMaterial(): THREE.MeshStandardMaterial {
     }
     ctx.putImageData(img, 0, 0);
   });
-  return texturedPbrMaterial('concrete', tex, 10, 1, { normalStrength: 0.4, envMapIntensity: 0.7 });
+  return texturedPbrMaterial('concrete', tex, repeatX, 1, { normalStrength: 0.4, envMapIntensity: 0.7 });
 }
 
-export function asphaltMaterial(): THREE.MeshStandardMaterial {
+export function asphaltMaterial(repeatX = 7, repeatY = 1.2): THREE.MeshStandardMaterial {
   const tex = colorCanvasTexture('exterior:asphalt', 256, (ctx, s) => {
     const img = ctx.createImageData(s, s);
     for (let y = 0; y < s; y++) {
@@ -641,7 +641,7 @@ export function asphaltMaterial(): THREE.MeshStandardMaterial {
     }
     ctx.putImageData(img, 0, 0);
   });
-  return texturedPbrMaterial('asphalt', tex, 7, 1.2, { normalStrength: 0.6, envMapIntensity: 0.75 });
+  return texturedPbrMaterial('asphalt', tex, repeatX, repeatY, { normalStrength: 0.6, envMapIntensity: 0.75 });
 }
 
 const decalCache = new Map<string, THREE.MeshStandardMaterial>();

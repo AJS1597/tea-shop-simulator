@@ -146,6 +146,7 @@ export class World {
 
   // World geometry
   private exteriorGroup = new THREE.Group();
+  private awningGroup: THREE.Group | null = null;
   private roomGroup: THREE.Group | null = null;
   private wallsRoot: THREE.Group | null = null;
   private ceilingGroup: THREE.Group | null = null;
@@ -320,6 +321,9 @@ export class World {
     this.resetPlayer();
     this.invalidateAim();
     this.shadowTick = 0;
+    // Let shaders warm up before the dynamic resolution starts measuring frame time.
+    this.qualityTimer = -2.5;
+    this.frameAvg = 0;
     this.roomSig = '';
     this.signOpen = null;
     this.paymentSig = 'reset';
@@ -334,6 +338,8 @@ export class World {
     this.mode = mode;
     this.invalidateAim();
     this.shadowTick = 0;
+    this.qualityTimer = -2.5;
+    this.frameAvg = 0;
     if (mode === 'planner') {
       this.exitLock();
       this.camCenter = { x: 0.5, z: -1 };
@@ -371,6 +377,12 @@ export class World {
     if (this.wallsRoot) {
       this.wallsRoot.scale.y = planning ? 0.34 : title ? 0.62 : 1;
     }
+    // The awning belongs to the cut-away facade, so it compresses with the walls.
+    if (this.awningGroup) {
+      this.awningGroup.scale.y = planning ? 0.34 : title ? 0.62 : 1;
+    }
+    // The hanging sign and ceiling are only shown in the walk-around view.
+    if (this.signPivot) this.signPivot.visible = this.mode === 'play';
     if (this.ceilingGroup) this.ceilingGroup.visible = this.mode === 'play';
     if (this.gridGroup) this.gridGroup.visible = planning;
     if (this.expansionMesh) {
@@ -458,22 +470,22 @@ export class World {
     const IRONC = '#3c464b';
 
     // --- Ground, sidewalk, curb and street ---
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(70, 70), grassGroundMaterial());
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), grassGroundMaterial(48));
     grass.rotation.x = -Math.PI / 2;
     grass.position.set(0, -0.04, 0);
     grass.receiveShadow = true;
     g.add(grass);
 
-    const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(34, 2.2), sidewalkMaterial());
+    const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(80, 2.2), sidewalkMaterial(23));
     sidewalk.rotation.x = -Math.PI / 2;
     sidewalk.position.set(0, -0.02, 4.0);
     sidewalk.receiveShadow = true;
     g.add(sidewalk);
     // Curb edges frame the pavement.
-    rbox(g, 34, 0.1, 0.14, 0.035, '#c9bda8', 0, 0.0, 2.92, CONCP);
-    rbox(g, 34, 0.11, 0.16, 0.035, '#bfb29c', 0, 0.0, 5.11, CONCP);
+    rbox(g, 80, 0.1, 0.14, 0.035, '#c9bda8', 0, 0.0, 2.92, CONCP);
+    rbox(g, 80, 0.11, 0.16, 0.035, '#bfb29c', 0, 0.0, 5.11, CONCP);
 
-    const street = new THREE.Mesh(new THREE.PlaneGeometry(38, 4.8), asphaltMaterial());
+    const street = new THREE.Mesh(new THREE.PlaneGeometry(86, 4.8), asphaltMaterial(16, 1.2));
     street.rotation.x = -Math.PI / 2;
     street.position.set(0, -0.032, 7.52);
     street.receiveShadow = true;
@@ -486,7 +498,7 @@ export class World {
       polygonOffsetUnits: -1,
       envMapIntensity: 0.65,
     });
-    for (let i = -6; i <= 6; i++) {
+    for (let i = -15; i <= 15; i++) {
       const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.14), dashMat);
       dash.rotation.x = -Math.PI / 2;
       dash.position.set(i * 2.65, -0.012, 7.52);
@@ -516,17 +528,17 @@ export class World {
     });
 
     // --- Flower beds along the shopfront ---
-    const addBloom = (x: number, y: number, z: number, color: string, sc: number) => {
+    const addBloom = (x: number, y: number, z: number, color: string, sc: number, parent: THREE.Object3D = g) => {
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * Math.PI * 2;
-        const pet = sph(g, 1, color, x + Math.cos(a) * 0.055 * sc, y, z + Math.sin(a) * 0.055 * sc, 8, 5, FOLP);
+        const pet = sph(parent, 1, color, x + Math.cos(a) * 0.055 * sc, y, z + Math.sin(a) * 0.055 * sc, 8, 5, FOLP);
         pet.scale.set(0.042 * sc, 0.02 * sc, 0.07 * sc);
         pet.rotation.y = Math.PI / 2 - a;
       }
-      const centre = sph(g, 0.035 * sc, '#e8b84a', x, y + 0.014, z, 8, 5, FOLP);
+      const centre = sph(parent, 0.035 * sc, '#e8b84a', x, y + 0.014, z, 8, 5, FOLP);
       centre.scale.y = 0.7;
     };
-    const flowerBed = (x0: number, x1: number, z: number, depth: number, seed: number) => {
+    const flowerBed = (x0: number, x1: number, z: number, depth: number, seed: number, shrubEnds: ('l' | 'r')[] = ['l', 'r']) => {
       const w = x1 - x0;
       const cx = (x0 + x1) / 2;
       rbox(g, w, 0.1, depth, 0.045, '#59422f', cx, 0.0, z, { surface: 'ground' });
@@ -544,8 +556,11 @@ export class World {
         if (i % 3 === 0) leaf(g, 0.17, 0.08, '#7ba66b', fx, 0.11, fz, i * 2.3, 1.0, 0.1, FOLP);
         addBloom(fx, h + 0.02, fz, colors[(i + seed) % colors.length]!, 0.8 + (i % 3) * 0.18);
       }
-      // Low clipped shrubs at both ends.
-      for (const sx of [x0 - 0.06, x1 + 0.06]) {
+      // Low clipped shrubs at the chosen ends (skip ends occupied by the topiary pots).
+      const shrubXs: number[] = [];
+      if (shrubEnds.includes('l')) shrubXs.push(x0 - 0.06);
+      if (shrubEnds.includes('r')) shrubXs.push(x1 + 0.06);
+      for (const sx of shrubXs) {
         const bush = sph(g, 0.27, '#5f8a58', sx, 0.24, z, 12, 8, FOLP);
         bush.scale.set(1.05, 0.85, 0.92);
         for (let j = 0; j < 5; j++) {
@@ -554,8 +569,8 @@ export class World {
         }
       }
     };
-    flowerBed(-3.8, -1.28, 3.5, 0.36, 2);
-    flowerBed(0.28, 3.4, 3.5, 0.36, 5);
+    flowerBed(-3.8, -1.28, 3.5, 0.36, 2, ['l']);
+    flowerBed(0.28, 3.4, 3.5, 0.36, 5, ['r']);
 
     // Potted topiaries flank the entrance.
     for (const [tx, sc] of [
@@ -663,7 +678,7 @@ export class World {
       if (blossom && !distant) {
         for (let i = 0; i < 7; i++) {
           const a = i * 2.3 + seed;
-          sph(t, 0.075, i % 2 ? '#f8dfe1' : '#e48593', Math.cos(a) * 0.72, 2.55 + Math.sin(i * 1.9) * 0.42, Math.sin(a) * 0.65, 8, 6, FOLP);
+          sph(t, 0.075, i % 2 ? '#f8dfe1' : '#e48593', Math.cos(a) * 0.46, 2.64 + Math.sin(i * 1.9) * 0.26, Math.sin(a) * 0.4, 8, 6, FOLP);
         }
       }
       // Flower ring around the trunk base of near trees.
@@ -698,6 +713,32 @@ export class World {
     tree(15.8, -6.4, 1.4, true, 17, true);
     tree(-9.9, -1.2, 1.35, false, 18, true);
     tree(16.0, 1.4, 1.4, true, 19, true);
+    // Further tree belts north, east and west give every title view depth.
+    tree(-21.5, -12.0, 1.55, false, 21, true);
+    tree(-16.0, -16.5, 1.6, true, 22, true);
+    tree(-8.5, -19.5, 1.5, false, 23, true);
+    tree(-0.5, -20.0, 1.55, false, 24, true);
+    tree(7.8, -18.0, 1.6, true, 25, true);
+    tree(15.5, -16.0, 1.5, false, 26, true);
+    tree(22.0, -10.5, 1.55, false, 27, true);
+    tree(-22.5, -5.0, 1.5, true, 28, true);
+    tree(24.0, -3.0, 1.45, false, 29, true);
+    tree(-19.5, 1.0, 1.4, true, 30, true);
+    tree(21.0, 1.8, 1.45, false, 31, true);
+    // Tree clusters at both ends of the street hide the road's vanishing point.
+    tree(-39.5, 5.6, 1.5, false, 32, true);
+    tree(-40.8, 8.8, 1.65, true, 33, true);
+    tree(-39.8, 12.0, 1.5, false, 34, true);
+    tree(39.6, 5.4, 1.55, true, 35, true);
+    tree(40.8, 8.6, 1.65, false, 36, true);
+    tree(39.8, 11.8, 1.5, false, 37, true);
+    // Small street trees on the far pavement in front of the townhouses.
+    tree(-18.0, 10.55, 0.86, false, 38, true);
+    tree(-6.9, 10.6, 0.84, true, 39, true);
+    tree(1.2, 10.58, 0.86, false, 40, true);
+    tree(9.6, 10.55, 0.85, false, 41, true);
+    tree(18.8, 10.6, 0.86, true, 42, true);
+    tree(27.6, 10.55, 0.88, false, 43, true);
 
     // --- Street lamps with warm lanterns and café festoon lights ---
     const lamp = (x: number, z: number) => {
@@ -777,7 +818,8 @@ export class World {
       ring(tg, 0.482, 0.013, '#c9a35a', 0, 0.755, 0, METP, 8, 32);
       // Small table setting.
       lathe(tg, [[0.001, 0.795], [0.045, 0.795], [0.06, 0.82], [0.07, 0.87], [0.063, 0.873], [0.054, 0.83], [0.03, 0.806], [0.001, 0.802]], '#f5efe0', -0.14, 0, 0.08, 18, CERAP);
-      addBloom(-0.14, 0.9, 0.08, trim, 0.42);
+      // The bloom belongs to the table group so it sits in the cafe vase, not inside the shop.
+      addBloom(-0.14, 0.9, 0.08, trim, 0.42, tg);
       kcyl(tg, 0.008, 0.008, 0.11, '#5f8a58', -0.14, 0.855, 0.08, 6, FOLP);
       lathe(tg, [[0.001, 0.795], [0.05, 0.795], [0.065, 0.82], [0.075, 0.885], [0.068, 0.888], [0.058, 0.835], [0.032, 0.808], [0.001, 0.802]], '#3e8279', 0.15, 0, 0.1, 18, CERAP);
       // Parasol: timber pole with brass band and a scalloped canvas canopy.
@@ -863,21 +905,79 @@ export class World {
       this.addContactShadow(g, lx, 0.007, lz, 0.14, 0.14);
     }
 
-    // --- Opposite pavement and a row of townhouses across the street ---
-    const farWalk = new THREE.Mesh(new THREE.PlaneGeometry(36, 1.7), sidewalkMaterial());
+    // --- Opposite pavement, far lamps, parked cars and a long row of townhouses ---
+    const farWalk = new THREE.Mesh(new THREE.PlaneGeometry(80, 1.9), sidewalkMaterial(23));
     farWalk.rotation.x = -Math.PI / 2;
-    farWalk.position.set(0, -0.02, 10.75);
+    farWalk.position.set(0, -0.02, 10.78);
     farWalk.receiveShadow = true;
     g.add(farWalk);
-    rbox(g, 36, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 9.88, CONCP);
-    rbox(g, 36, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 11.62, CONCP);
+    rbox(g, 80, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 9.88, CONCP);
+    rbox(g, 80, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 11.68, CONCP);
+    // Narrow front-garden strip between the far pavement and the houses.
+    const gardenStrip = new THREE.Mesh(new THREE.PlaneGeometry(80, 1.2), grassGroundMaterial(26));
+    gardenStrip.rotation.x = -Math.PI / 2;
+    gardenStrip.position.set(0, -0.03, 12.34);
+    gardenStrip.receiveShadow = true;
+    g.add(gardenStrip);
 
-    const townhouse = (hx: number, w: number, h: number, d: number, wallCol: string, roofCol: string, doorCol: string, awnCol: string) => {
+    // Small parked cars along the kerbs bring the street to life.
+    const car = (x: number, z: number, bodyCol: string, facing: number) => {
+      const c = new THREE.Group();
+      c.position.set(x, -0.032, z);
+      c.rotation.y = facing;
+      const glass = '#2f444b';
+      const paint: Place = {
+        surface: 'paint',
+        mat: { roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.25, envMapIntensity: 1.0 },
+      };
+      for (const wx of [-0.58, 0.58]) {
+        for (const wz of [-0.36, 0.36]) {
+          kcyl(c, 0.165, 0.165, 0.14, '#24282b', wx, 0.165, wz, 14, { ...PAINP, rx: Math.PI / 2 });
+          kcyl(c, 0.085, 0.085, 0.145, '#cfccc1', wx, 0.165, wz, 10, { ...METP, rx: Math.PI / 2 });
+        }
+      }
+      rbox(c, 1.84, 0.34, 0.8, 0.12, bodyCol, 0, 0.48, 0, paint);
+      rbox(c, 0.98, 0.34, 0.7, 0.11, bodyCol, -0.06, 0.79, 0, paint);
+      // Side glass and windscreens.
+      kbox(c, 0.78, 0.2, 0.715, glass, -0.06, 0.8, 0, PAINP);
+      kbox(c, 0.04, 0.22, 0.62, glass, 0.45, 0.79, 0, { ...PAINP, rz: -0.42 });
+      kbox(c, 0.04, 0.22, 0.62, glass, -0.57, 0.79, 0, { ...PAINP, rz: 0.42 });
+      // Bumpers, lights, plate and wing mirrors.
+      kbox(c, 0.08, 0.11, 0.78, '#d8d3c4', 0.92, 0.37, 0, METP);
+      kbox(c, 0.08, 0.11, 0.78, '#d8d3c4', -0.92, 0.37, 0, METP);
+      for (const wz of [-0.27, 0.27]) {
+        sph(c, 0.055, '#fff0c0', 0.93, 0.51, wz, 10, 8, { ...PAINP, mat: { emissive: 0xffd27a, emissiveIntensity: 0.5, roughness: 0.3 } });
+        sph(c, 0.05, '#c64b3c', -0.93, 0.52, wz, 10, 8, { ...PAINP, mat: { emissive: 0x9a2f24, emissiveIntensity: 0.3, roughness: 0.35 } });
+      }
+      kbox(c, 0.02, 0.09, 0.3, '#f1ead8', 0.965, 0.36, 0, PAINP);
+      for (const wz of [-0.43, 0.43]) rbox(c, 0.09, 0.06, 0.06, 0.02, bodyCol, 0.26, 0.77, wz, paint);
+      g.add(c);
+      this.addContactShadow(g, x, -0.026, z, 0.95, 0.45);
+    };
+    car(-7.4, 9.02, '#6f9d92', Math.PI);
+    car(6.1, 6.02, '#c47b62', 0);
+    car(13.6, 9.02, '#e3d5b8', Math.PI);
+
+    lamp(-12.4, 10.2);
+    lamp(10.6, 10.2);
+
+    // Compact townhouses keep the whole street filled at a low triangle count.
+    const townhouse = (
+      hx: number,
+      w: number,
+      h: number,
+      d: number,
+      wallCol: string,
+      roofCol: string,
+      doorCol: string,
+      awnCol: string,
+      trim: string,
+    ) => {
       const hz = 14.35;
       const fz = hz - d / 2 - 0.02;
-      rbox(g, w, h, d, 0.05, wallCol, hx, h / 2, hz, PAINP);
-      rbox(g, w + 0.14, 0.34, d + 0.14, 0.03, '#b9af9b', hx, 0.17, hz, CONCP);
-      rbox(g, w + 0.22, 0.09, d + 0.22, 0.03, '#f3ead7', hx, h + 0.015, hz, PAINP);
+      kbox(g, w, h, d, wallCol, hx, h / 2, hz, PAINP);
+      kbox(g, w + 0.14, 0.34, d + 0.14, '#b9af9b', hx, 0.17, hz, CONCP);
+      kbox(g, w + 0.22, 0.09, d + 0.22, trim, hx, h + 0.015, hz, PAINP);
       // Pyramidal roof.
       const roof = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4), pbrMaterial(roofCol, { surface: 'paint' }));
       roof.rotation.y = Math.PI / 4;
@@ -885,41 +985,113 @@ export class World {
       roof.position.set(hx, h + 0.66, hz);
       g.add(roof);
       // Chimney.
-      rbox(g, 0.4, 1.2, 0.4, 0.03, '#b06a52', hx + w * 0.22, h + 0.52, hz + d * 0.08, PAINP);
-      rbox(g, 0.48, 0.09, 0.48, 0.03, '#8f5542', hx + w * 0.22, h + 1.13, hz + d * 0.08, PAINP);
+      kbox(g, 0.4, 1.2, 0.4, '#b06a52', hx + w * 0.22, h + 0.52, hz + d * 0.08, PAINP);
+      kbox(g, 0.48, 0.09, 0.48, '#8f5542', hx + w * 0.22, h + 1.13, hz + d * 0.08, PAINP);
       // Front door with frame and step.
       const dx = hx - w * 0.21;
-      rbox(g, 0.62, 1.2, 0.08, 0.02, doorCol, dx, 0.62, fz, WOODP);
-      rbox(g, 0.78, 0.09, 0.11, 0.02, '#f3ead7', dx, 1.29, fz, PAINP);
-      rbox(g, 0.78, 0.09, 0.11, 0.02, '#f3ead7', dx, 0.04, fz - 0.22, CONCP);
+      kbox(g, 0.62, 1.2, 0.08, doorCol, dx, 0.62, fz, WOODP);
+      kbox(g, 0.78, 0.09, 0.11, trim, dx, 1.29, fz, PAINP);
+      kbox(g, 0.78, 0.09, 0.11, trim, dx, 0.04, fz - 0.22, CONCP);
       sph(g, 0.035, '#c9a35a', dx + 0.19, 0.66, fz - 0.055, 8, 6, METP);
       // Shop window with mullions and a flower box.
       const wx = hx + w * 0.22;
-      rbox(g, 1.02, 0.94, 0.06, 0.02, '#f3ead7', wx, 1.36, fz, PAINP);
-      rbox(g, 0.86, 0.78, 0.03, 0.01, '#6b8d95', wx, 1.36, fz - 0.035, PAINP);
-      rbox(g, 0.045, 0.78, 0.025, 0.008, '#f3ead7', wx, 1.36, fz - 0.055, PAINP);
-      rbox(g, 0.86, 0.045, 0.025, 0.008, '#f3ead7', wx, 1.36, fz - 0.055, PAINP);
-      rbox(g, 0.94, 0.13, 0.17, 0.03, '#7a5335', wx, 0.84, fz - 0.09, WOODP);
-      for (let i = 0; i < 4; i++) sph(g, 0.075, i % 2 ? '#739c64' : '#e8c14c', wx - 0.33 + i * 0.22, 0.94, fz - 0.09, 8, 6, FOLP);
-      rbox(g, 1.12, 0.035, 0.44, 0.012, awnCol, wx, 1.93, fz - 0.14, { ...FABP, rx: 0.38 });
+      kbox(g, 1.02, 0.94, 0.06, trim, wx, 1.36, fz, PAINP);
+      kbox(g, 0.86, 0.78, 0.03, '#6b8d95', wx, 1.36, fz - 0.035, PAINP);
+      kbox(g, 0.045, 0.78, 0.025, trim, wx, 1.36, fz - 0.055, PAINP);
+      kbox(g, 0.86, 0.045, 0.025, trim, wx, 1.36, fz - 0.055, PAINP);
+      kbox(g, 0.94, 0.13, 0.17, '#7a5335', wx, 0.84, fz - 0.09, WOODP);
+      for (let i = 0; i < 4; i++) sph(g, 0.075, i % 2 ? '#739c64' : '#e8c14c', wx - 0.33 + i * 0.22, 0.94, fz - 0.09, 6, 4, FOLP);
+      kbox(g, 1.12, 0.035, 0.44, awnCol, wx, 1.93, fz - 0.14, { ...FABP, rx: 0.38 });
       // Upper floor windows.
       for (const ux of [hx - w * 0.24, hx + w * 0.24]) {
-        rbox(g, 0.62, 0.74, 0.06, 0.02, '#f3ead7', ux, h - 1.05, fz, PAINP);
-        rbox(g, 0.48, 0.6, 0.03, 0.01, '#6b8d95', ux, h - 1.05, fz - 0.035, PAINP);
-        rbox(g, 0.04, 0.6, 0.025, 0.008, '#f3ead7', ux, h - 1.05, fz - 0.055, PAINP);
-        rbox(g, 0.48, 0.04, 0.025, 0.008, '#f3ead7', ux, h - 1.05, fz - 0.055, PAINP);
+        kbox(g, 0.62, 0.74, 0.06, trim, ux, h - 1.05, fz, PAINP);
+        kbox(g, 0.48, 0.6, 0.03, '#6b8d95', ux, h - 1.05, fz - 0.035, PAINP);
+        kbox(g, 0.04, 0.6, 0.025, trim, ux, h - 1.05, fz - 0.055, PAINP);
+        kbox(g, 0.48, 0.04, 0.025, trim, ux, h - 1.05, fz - 0.055, PAINP);
       }
     };
-    townhouse(-12.4, 3.4, 4.7, 3.2, '#e3cfae', '#a85f47', '#2f6b63', '#3e7d78');
-    townhouse(-8.9, 3.2, 5.4, 3.0, '#a9c0ad', '#6b4a3a', '#8a653f', '#d98a5f');
-    townhouse(-5.3, 3.6, 4.4, 3.2, '#d7b28e', '#546a73', '#3e8279', '#8a653f');
-    townhouse(-1.7, 3.4, 5.0, 3.0, '#c9d4d8', '#8a5a44', '#7a5335', '#3e7d78');
-    townhouse(1.9, 3.5, 4.5, 3.2, '#e8d7b5', '#a85f47', '#2f6b63', '#d98a5f');
-    townhouse(5.5, 3.2, 5.2, 3.0, '#d9a58a', '#6b4a3a', '#546a73', '#3e7d78');
-    townhouse(9.1, 3.5, 4.7, 3.2, '#b7c7b3', '#5a6a70', '#8a653f', '#8a653f');
-    townhouse(12.7, 3.3, 5.0, 3.0, '#e3c9a2', '#a85f47', '#2f6b63', '#d98a5f');
+    const townStyles: [string, string, string, string][] = [
+      ['#e3cfae', '#a85f47', '#2f6b63', '#3e7d78'],
+      ['#a9c0ad', '#6b4a3a', '#8a653f', '#d98a5f'],
+      ['#d7b28e', '#546a73', '#3e8279', '#8a653f'],
+      ['#c9d4d8', '#8a5a44', '#7a5335', '#3e7d78'],
+      ['#e8d7b5', '#a85f47', '#2f6b63', '#d98a5f'],
+      ['#d9a58a', '#6b4a3a', '#546a73', '#3e7d78'],
+      ['#b7c7b3', '#5a6a70', '#8a653f', '#8a653f'],
+      ['#e3c9a2', '#a85f47', '#2f6b63', '#d98a5f'],
+    ];
+    let thx = -33.6;
+    for (let i = 0; i < 19; i++) {
+      const w = 3.2 + ((i * 7) % 5) * 0.1;
+      const h = 4.35 + ((i * 5) % 7) * 0.17;
+      const d = 3.0 + ((i * 3) % 2) * 0.2;
+      const s = townStyles[(i * 3) % townStyles.length]!;
+      townhouse(thx + w / 2, w, h, d, s[0], s[1], s[2], s[3], i % 2 ? '#f3ead7' : '#efe3cd');
+      thx += w + (i % 4 === 3 ? 0.3 : 0.1);
+    }
+
+    // --- Shopfront extras: wall menu, wall lantern and a rose trellis on the right wall ---
+    {
+      // The outer face of the south wall sits at z = 3.16 (zSouth + WALL_T / 2).
+      const wallZ = 3 + WALL_T;
+      // Framed chalkboard menu beside the window.
+      rbox(g, 1.06, 0.8, 0.05, 0.02, '#6b432b', 1.35, 1.72, wallZ + 0.025, WOODP);
+      rbox(g, 0.96, 0.7, 0.02, 0.01, '#223f3b', 1.35, 1.72, wallZ + 0.055, PAINP);
+      const menuFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.88, 0.62),
+        paperMaterial(
+          textTexture("TODAY'S BREW\nEARL GREY · CHAI\nMATCHA · HERBAL", {
+            w: 512,
+            h: 360,
+            bg: '#223f3b',
+            fg: '#f2dfb6',
+            size: 46,
+          }),
+        ),
+      );
+      menuFace.position.set(1.35, 1.72, wallZ + 0.068);
+      menuFace.userData.noShadow = true;
+      g.add(menuFace);
+      // Little shelf with a potted herb under the menu.
+      rbox(g, 0.92, 0.045, 0.24, 0.015, '#b9824f', 1.35, 1.06, wallZ + 0.12, WOODP);
+      for (const bxp of [0.98, 1.72]) rbox(g, 0.05, 0.16, 0.14, 0.012, '#6b432b', bxp, 0.965, wallZ + 0.065, WOODP);
+      lathe(g, [[0.001, 0], [0.06, 0], [0.075, 0.02], [0.085, 0.09], [0.07, 0.11], [0.06, 0.11], [0.055, 0.09], [0.001, 0.08]], '#b9613e', 1.2, 1.082, wallZ + 0.14, 16, CERAP);
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        leaf(g, 0.18, 0.075, k % 2 ? '#5f8a58' : '#739c64', 1.2 + Math.sin(a) * 0.025, 1.19, wallZ + 0.14 + Math.cos(a) * 0.02, a, 0.85, 0.15, FOLP);
+      }
+      sph(g, 0.03, '#f5efe0', 1.212, 1.29, wallZ + 0.145, 8, 6, FOLP);
+      // Brass wall lantern right of the entry door.
+      tube(g, [[0.55, 2.44, wallZ], [0.55, 2.53, wallZ + 0.12], [0.55, 2.49, wallZ + 0.26]], 0.022, IRONC, METP, 12, 6);
+      lathe(g, [[0.001, 0.18], [0.075, 0.18], [0.11, 0.12], [0.13, 0.04], [0.1, 0], [0.001, 0]], IRONC, 0.55, 2.34, wallZ + 0.26, 14, METP);
+      lathe(g, [[0.001, 0], [0.08, 0], [0.095, 0.035], [0.085, 0.11], [0.04, 0.13], [0.001, 0.13]], '#ffe4ad', 0.55, 2.2, wallZ + 0.26, 14, { surface: 'ceramic', mat: { emissive: 0xffb45a, emissiveIntensity: 1.2, roughness: 0.3, envMapIntensity: 0.6 } });
+      lathe(g, [[0.001, 0], [0.06, 0], [0.075, 0.018], [0.045, 0.05], [0.001, 0.06]], IRONC, 0.55, 2.155, wallZ + 0.26, 12, METP);
+      sph(g, 0.028, '#c9a35a', 0.55, 2.51, wallZ + 0.26, 10, 8, METP);
+      // Rose trellis climbing the far right of the wall.
+      const tx0 = 2.12;
+      const tx1 = 3.5;
+      const tw = tx1 - tx0;
+      for (let i = 0; i <= 7; i++) rbox(g, 0.032, 2.3, 0.032, 0.008, '#efe6d2', tx0 + (i / 7) * tw, 1.45, wallZ + 0.018, PAINP);
+      for (let j = 0; j <= 8; j++) rbox(g, tw + 0.06, 0.032, 0.032, 0.008, '#efe6d2', (tx0 + tx1) / 2, 0.32 + (j / 8) * 2.26, wallZ + 0.018, PAINP);
+      // Climbing foliage and roses woven through the lattice.
+      const greens = ['#5f8a58', '#739c64', '#6d9b5f', '#4f7b4a'];
+      for (let i = 0; i < 26; i++) {
+        const lx = tx0 + 0.08 + Math.abs(Math.sin(i * 3.7 + 0.6)) * (tw - 0.16);
+        const ly = 0.42 + Math.abs(Math.sin(i * 1.9 + 1.3)) * 2.05;
+        const lr = i * 2.2;
+        leaf(g, 0.2 + (i % 3) * 0.04, 0.09, greens[i % greens.length]!, lx, ly, wallZ + 0.045, lr, 0.25, 0.1, FOLP);
+        if (i % 3 === 0) leaf(g, 0.16, 0.075, greens[(i + 1) % greens.length]!, lx + 0.05, ly - 0.06, wallZ + 0.05, lr + 1.4, 0.4, 0.1, FOLP);
+      }
+      for (let i = 0; i < 9; i++) {
+        const rx = tx0 + 0.16 + Math.abs(Math.sin(i * 5.1 + 0.3)) * (tw - 0.32);
+        const ry = 0.55 + Math.abs(Math.sin(i * 2.3 + 0.9)) * 1.85;
+        sph(g, 0.055, i % 2 ? '#e48593' : '#f3c0c4', rx, ry, wallZ + 0.07, 8, 6, FOLP);
+        sph(g, 0.02, '#e8c14c', rx, ry + 0.01, wallZ + 0.11, 6, 4, FOLP);
+      }
+    }
 
     // --- Striped canvas awning over the shop window and door ---
+    const awning = new THREE.Group();
     {
       const x0 = -3.56;
       const x1 = 0.16;
@@ -928,15 +1100,102 @@ export class World {
       for (let i = 0; i < strips; i++) {
         const sx = x0 + sw * (i + 0.5);
         const col = i % 2 === 0 ? '#3a7a70' : '#f1e5cb';
-        rbox(g, sw + 0.004, 0.03, 0.88, 0.012, col, sx, 2.55, 3.555, { ...FABP, rx: 0.318 });
-        rbox(g, sw + 0.004, 0.16, 0.028, 0.01, col, sx, 2.34, 3.96, FABP);
+        rbox(awning, sw + 0.004, 0.03, 0.88, 0.012, col, sx, 2.55, 3.555, { ...FABP, rx: 0.318 });
+        rbox(awning, sw + 0.004, 0.16, 0.028, 0.01, col, sx, 2.34, 3.96, FABP);
       }
-      rbox(g, x1 - x0 + 0.04, 0.045, 0.05, 0.015, '#8a653f', (x0 + x1) / 2, 2.69, 3.17, WOODP);
-      rbox(g, x1 - x0 + 0.04, 0.04, 0.05, 0.015, '#8a653f', (x0 + x1) / 2, 2.415, 3.965, WOODP);
+      rbox(awning, x1 - x0 + 0.04, 0.045, 0.05, 0.015, '#8a653f', (x0 + x1) / 2, 2.69, 3.17, WOODP);
+      rbox(awning, x1 - x0 + 0.04, 0.04, 0.05, 0.015, '#8a653f', (x0 + x1) / 2, 2.415, 3.965, WOODP);
+      // Painted shop sign hung on the awning valance.
+      const signX = (x0 + x1) / 2;
+      rbox(awning, 1.32, 0.27, 0.035, 0.012, '#2f6b5e', signX, 2.33, 3.992, PAINP);
+      const signFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.2, 0.2),
+        paperMaterial(
+          textTexture('TEA SHOP', { w: 512, h: 104, bg: '#f2e6c8', fg: '#234e48', size: 64, border: '#2f6b5e' }),
+        ),
+      );
+      signFace.position.set(signX, 2.33, 4.012);
+      signFace.userData.noShadow = true;
+      awning.add(signFace);
     }
 
     markShadows(g);
     bakeStatic(g);
+
+    // The awning stays separate so it scales with the cut-away facade in title and planner views.
+    markShadows(awning);
+    bakeStatic(awning);
+    g.add(awning);
+    this.awningGroup = awning;
+
+    // --- Distant hills and tree line ring so the horizon never ends in bare grass ---
+    {
+      const tex = canvasTexture('exterior:horizon', 2048, 256, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        const ridge = (baseY: number, amp: number, col: string, seed: number) => {
+          ctx.beginPath();
+          ctx.moveTo(0, h);
+          for (let x = 0; x <= w; x += 8) {
+            const t = (x / w) * Math.PI * 2;
+            const y =
+              baseY +
+              Math.sin(t * 3 + seed) * amp +
+              Math.sin(t * 7 + seed * 2.3) * amp * 0.42 +
+              Math.sin(t * 13 + seed * 0.7) * amp * 0.18;
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(w, h);
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+        };
+        // Far and middle ridges in hazy blue-greens.
+        ridge(138, 15, '#a7bcb1', 0.4);
+        ridge(154, 11, '#8ea999', 1.7);
+        // Near tree line.
+        ctx.fillStyle = '#6f8f77';
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (let x = 0; x <= w; x += 6) {
+          const t = (x / w) * Math.PI * 2;
+          const y = 175 + Math.sin(t * 11 + 0.6) * 5 + Math.sin(t * 23 + 1.2) * 3 + Math.sin(t * 37) * 2;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+        // Rounded treetops dotted along the near line.
+        for (let i = 0; i < 120; i++) {
+          const x = (i / 120) * w + Math.sin(i * 12.9898) * 5;
+          const r = 7 + (Math.sin(i * 7.13) + 1) * 3.5;
+          const yy = 186 - Math.abs(Math.sin(i * 3.7)) * 4 - r * 0.55;
+          ctx.fillStyle = i % 3 === 0 ? '#63855f' : i % 3 === 1 ? '#6b8c6a' : '#5d7d5e';
+          for (const off of [-w, 0, w]) {
+            ctx.beginPath();
+            ctx.arc(x + off, yy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        const base = ctx.createLinearGradient(0, 188, 0, h);
+        base.addColorStop(0, 'rgba(108,138,96,0)');
+        base.addColorStop(0.35, '#708c62');
+        base.addColorStop(1, '#6c8a60');
+        ctx.fillStyle = base;
+        ctx.fillRect(0, 188, w, h - 188);
+      });
+      tex.wrapS = THREE.RepeatWrapping;
+      const ringMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        side: THREE.BackSide,
+      });
+      const ringMesh = new THREE.Mesh(new THREE.CylinderGeometry(44, 44, 16, 72, 1, true), ringMat);
+      ringMesh.position.set(0, 5.5, 1.5);
+      ringMesh.userData.noShadow = true;
+      g.add(ringMesh);
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1267,7 +1526,8 @@ export class World {
     rbox(dress, 0.84, 0.006, 0.46, 0.02, '#c9a45c', -0.5, 0.023, 2.42, { surface: 'fabric', cast: false });
     rbox(dress, 0.76, 0.006, 0.38, 0.02, '#e7d4ae', -0.5, 0.028, 2.42, { surface: 'fabric', cast: false });
     for (let i = 0; i < 3; i++) {
-      leaf(dress, 0.14, 0.06, '#3d6b60', -0.5 + (i - 1) * 0.17, 0.032, 2.42, 0.55, 0.1, 0.05, { surface: 'fabric' });
+      // Woven leaves lie flat in the mat instead of standing upright on it.
+      leaf(dress, 0.16, 0.09, '#3d6b60', -0.5 + (i - 1) * 0.17, 0.033, 2.42, i * 2.1 + 0.4, 0, -Math.PI / 2, { surface: 'fabric' });
     }
     // Potted herbs on the front window sill.
     for (const [hx, sc, bloom] of [
@@ -1469,6 +1729,7 @@ export class World {
     this.ceilingGroup = new THREE.Group();
     this.tapGroup = null;
     this.signMesh = null;
+    this.signPivot = null;
     this.expansionMesh = null;
     const floors: THREE.Mesh[] = [];
     const ceilings: THREE.Mesh[] = [];
@@ -1776,7 +2037,7 @@ export class World {
     this.scene.add(this.wallsRoot);
     this.scene.add(this.roomGroup);
     this.scene.add(this.ceilingGroup);
-    this.roomSig = `${W}:${backOwned}`;
+    this.roomSig = `${W}:${backOwned ? 1 : 0}`;
     this.updateRackVisibility();
   }
 
