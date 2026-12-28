@@ -592,124 +592,521 @@ export class World {
     const c = new THREE.Group();
     c.position.set(x, -0.032, z);
     c.rotation.y = facing;
+
     const body = '#2f5fa8';
-    const bodyDark = '#244a82';
-    const paintP: Place = {
+    const bodyMat = pbrMaterial(body, {
       surface: 'paint',
-      mat: { roughness: 0.26, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.15 },
-    };
-    const glassP: Place = {
-      surface: 'ceramic',
-      mat: { roughness: 0.08, metalness: 0.12, envMapIntensity: 1.5 },
-    };
-    const darkP: Place = { surface: 'ceramic', mat: { roughness: 0.78 } };
-    const goldP: Place = {
+      roughness: 0.2,
+      metalness: 0.42,
+      clearcoat: 1,
+      clearcoatRoughness: 0.09,
+      envMapIntensity: 1.32,
+      side: THREE.DoubleSide,
+    });
+    const darkMat = pbrMaterial('#15191c', { surface: 'ceramic', roughness: 0.86 });
+    const trimMat = pbrMaterial('#1e2327', { surface: 'ceramic', roughness: 0.58 });
+    const rubberMat = pbrMaterial('#131619', { surface: 'ceramic', roughness: 0.95 });
+    const sidewallMat = pbrMaterial('#1b1f23', { surface: 'ceramic', roughness: 0.9 });
+    const goldMat = pbrMaterial('#c69d4c', {
       surface: 'metal',
-      mat: { roughness: 0.3, metalness: 0.85, envMapIntensity: 1.1 },
+      roughness: 0.24,
+      metalness: 0.92,
+      envMapIntensity: 1.35,
+    });
+    const goldTrimMat = pbrMaterial('#e0bd72', {
+      surface: 'metal',
+      roughness: 0.18,
+      metalness: 0.95,
+      envMapIntensity: 1.5,
+    });
+    const chromeMat = pbrMaterial('#d7d4cb', {
+      surface: 'metal',
+      roughness: 0.14,
+      metalness: 0.96,
+      envMapIntensity: 1.6,
+    });
+    const glassMat = pbrMaterial('#0f2027', {
+      surface: 'ceramic',
+      roughness: 0.04,
+      metalness: 0.38,
+      clearcoat: 1,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.8,
+      side: THREE.DoubleSide,
+    });
+    const lensMat = pbrMaterial('#a7bbc2', {
+      surface: 'ceramic',
+      roughness: 0.05,
+      metalness: 0.28,
+      clearcoat: 1,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.65,
+      emissive: 0xd8e6ea,
+      emissiveIntensity: 0.1,
+    });
+    const ledMat = pbrMaterial('#fff3d8', {
+      surface: 'ceramic',
+      roughness: 0.1,
+      emissive: 0xffeacc,
+      emissiveIntensity: 0.75,
+    });
+    const redMat = pbrMaterial('#b23028', {
+      surface: 'ceramic',
+      roughness: 0.16,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.4,
+      emissive: 0x7a1812,
+      emissiveIntensity: 0.45,
+    });
+    const amberMat = pbrMaterial('#d9872d', {
+      surface: 'ceramic',
+      roughness: 0.2,
+      emissive: 0xb35f16,
+      emissiveIntensity: 0.35,
+    });
+    const plateMat = pbrMaterial('#efe8d6', { surface: 'paint', roughness: 0.45 });
+
+    const addGeo = (
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      px = 0,
+      py = 0,
+      pz = 0,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+    ): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      m.rotation.set(rx, ry, rz);
+      c.add(m);
+      return m;
+    };
+    const quad = (pts: [number, number, number][], mat: THREE.Material): THREE.Mesh => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      g.computeVertexNormals();
+      return addGeo(g, mat);
     };
 
-    // Wheels: fat tyres, gold multi-spoke rims, hubs and dark wheel wells.
-    for (const wx of [-1.26, 1.26] as const) {
-      for (const wz of [-0.77, 0.77] as const) {
-        kcyl(c, 0.37, 0.37, 0.1, '#14181b', wx, 0.36, wz * 0.96, 16, darkP);
-        kcyl(c, 0.33, 0.33, 0.24, '#1b1e21', wx, 0.33, wz, 20, { ...darkP, rx: Math.PI / 2 });
-        kcyl(c, 0.225, 0.225, 0.252, '#20242a', wx, 0.33, wz, 18, { ...darkP, rx: Math.PI / 2 });
-        kcyl(c, 0.205, 0.205, 0.256, '#c9a35a', wx, 0.33, wz, 16, { ...goldP, rx: Math.PI / 2 });
-        const side = Math.sign(wz);
-        for (let i = 0; i < 5; i++) {
-          rbox(c, 0.33, 0.055, 0.02, 0.008, '#d9b577', wx, 0.33, wz + side * 0.13, { ...goldP, rz: (i * Math.PI * 2) / 5 });
+    // ---------------------------------------------------------------
+    // Sculpted lower body: loft of rounded sections from nose to tail.
+    // ---------------------------------------------------------------
+    const bodyRing = (yBot: number, yTop: number, w: number, n = 9): [number, number][] => {
+      const N = 28;
+      const yc = (yBot + yTop) / 2;
+      const hh = (yTop - yBot) / 2;
+      const out: [number, number][] = [];
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2;
+        const sy = Math.sin(a);
+        const cz = Math.cos(a);
+        const y = yc + hh * Math.sign(sy) * Math.pow(Math.abs(sy), 2 / n);
+        const z = w * Math.sign(cz) * Math.pow(Math.abs(cz), 2 / n);
+        out.push([y, z]);
+      }
+      return out;
+    };
+    const loft = (stations: { x: number; ring: [number, number][] }[]): THREE.BufferGeometry => {
+      const M = stations[0]!.ring.length;
+      const pos: number[] = [];
+      for (const st of stations) for (const [ry, rz] of st.ring) pos.push(st.x, ry, rz);
+      const idx: number[] = [];
+      for (let i = 0; i < stations.length - 1; i++) {
+        for (let k = 0; k < M; k++) {
+          const a = i * M + k;
+          const b = i * M + ((k + 1) % M);
+          const d = (i + 1) * M + k;
+          const e = (i + 1) * M + ((k + 1) % M);
+          idx.push(a, d, b, b, d, e);
         }
-        kcyl(c, 0.072, 0.072, 0.268, '#2e3338', wx, 0.33, wz, 12, { ...darkP, rx: Math.PI / 2 });
-        kcyl(c, 0.03, 0.03, 0.274, '#cfccc1', wx, 0.33, wz, 8, { ...goldP, rx: Math.PI / 2 });
       }
-    }
+      const cap = (ri: number, front: boolean) => {
+        const st = stations[ri]!;
+        const cy = st.ring.reduce((s, r) => s + r[0], 0) / M;
+        const cz = st.ring.reduce((s, r) => s + r[1], 0) / M;
+        const ci = pos.length / 3;
+        pos.push(st.x, cy, cz);
+        for (let k = 0; k < M; k++) {
+          const p0 = ri * M + k;
+          const p1 = ri * M + ((k + 1) % M);
+          if (front) idx.push(ci, p1, p0);
+          else idx.push(ci, p0, p1);
+        }
+      };
+      cap(0, false);
+      cap(stations.length - 1, true);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    };
 
-    // Lower body, sills, flared arches and bumpers.
-    rbox(c, 4.0, 0.5, 1.7, 0.12, body, 0, 0.58, 0, paintP);
-    rbox(c, 2.5, 0.11, 0.08, 0.03, '#1d2226', -0.02, 0.27, 0.85, darkP);
-    rbox(c, 2.5, 0.11, 0.08, 0.03, '#1d2226', -0.02, 0.27, -0.85, darkP);
-    for (const wx of [-1.26, 1.26]) {
-      for (const wz of [-0.87, 0.87]) {
-        const flare = rbox(c, 0.98, 0.17, 0.14, 0.055, bodyDark, wx, 0.79, wz, paintP);
-        flare.rotation.x = 0;
-        rbox(c, 1.02, 0.055, 0.12, 0.025, '#1d2226', wx, 0.66, wz, darkP);
-      }
-    }
-    // Front bumper, splitter, grille and lower intake.
-    rbox(c, 0.26, 0.32, 1.68, 0.08, body, 1.92, 0.57, 0, paintP);
-    rbox(c, 0.2, 0.075, 1.58, 0.03, '#1d2226', 1.95, 0.3, 0, darkP);
-    rbox(c, 0.04, 0.15, 0.78, 0.02, '#191d20', 2.04, 0.7, 0, darkP);
-    rbox(c, 0.035, 0.035, 0.72, 0.012, '#c9c6be', 2.065, 0.72, 0, { surface: 'metal' });
-    rbox(c, 0.05, 0.1, 1.02, 0.025, '#191d20', 2.045, 0.42, 0, darkP);
-    // Headlights, amber corners, projector lenses and fog lamps.
-    for (const wz of [-0.56, 0.56]) {
-      rbox(c, 0.07, 0.135, 0.36, 0.025, '#d8e2e6', 2.01, 0.84, wz, { surface: 'ceramic', mat: { emissive: 0xfff2cf, emissiveIntensity: 0.35, roughness: 0.15 } });
-      sph(c, 0.055, '#f7efd6', 2.055, 0.84, wz, 10, 8, { surface: 'ceramic', mat: { emissive: 0xffe9b0, emissiveIntensity: 0.5, roughness: 0.1 } }).scale.set(0.45, 1, 1);
-      rbox(c, 0.06, 0.1, 0.14, 0.02, '#d98a3c', 2.005, 0.83, wz + Math.sign(wz) * 0.34, { surface: 'ceramic', mat: { emissive: 0xc36a22, emissiveIntensity: 0.3, roughness: 0.2 } });
-      kcyl(c, 0.055, 0.055, 0.06, '#1d2226', 2.045, 0.43, wz, 12, { ...darkP, rx: Math.PI / 2 });
-      sph(c, 0.042, '#ffe6a8', 2.075, 0.43, wz, 10, 8, { surface: 'ceramic', mat: { emissive: 0xffd27a, emissiveIntensity: 0.55, roughness: 0.15 } });
-    }
-    // Rear bumper, diffuser, tail lamps, exhaust and plate.
-    rbox(c, 0.2, 0.34, 1.68, 0.08, body, -1.94, 0.57, 0, paintP);
-    rbox(c, 0.16, 0.13, 1.46, 0.03, '#1d2226', -1.97, 0.32, 0, darkP);
-    for (const wz of [-0.56, 0.56]) {
-      rbox(c, 0.06, 0.16, 0.34, 0.03, '#b8392f', -2.02, 0.85, wz, { surface: 'ceramic', mat: { emissive: 0x8a2119, emissiveIntensity: 0.45, roughness: 0.2 } });
-      rbox(c, 0.065, 0.065, 0.18, 0.02, '#e8d9c9', -2.03, 0.88, wz * 0.72, { surface: 'ceramic', mat: { emissive: 0xcaa98c, emissiveIntensity: 0.15, roughness: 0.2 } });
-    }
-    rbox(c, 0.03, 0.12, 0.34, 0.01, '#f1ead8', -2.055, 0.56, 0, { surface: 'paint' });
-    kcyl(c, 0.06, 0.065, 0.2, '#b8b4aa', -2.04, 0.3, -0.48, 14, { ...goldP, rz: Math.PI / 2 });
-    // Rear spoiler over the hatch glass.
-    rbox(c, 0.36, 0.055, 1.42, 0.025, body, -1.52, 1.47, 0, { ...paintP, ...{ rz: 0.18 } });
-    for (const wz of [-0.52, 0.52]) rbox(c, 0.16, 0.1, 0.06, 0.02, bodyDark, -1.44, 1.42, wz, paintP);
+    const bodyStations: [number, number, number, number][] = [
+      [-2.16, 0.42, 0.64, 0.46],
+      [-2.13, 0.31, 0.78, 0.67],
+      [-2.07, 0.23, 0.87, 0.78],
+      [-1.78, 0.19, 0.9, 0.84],
+      [-1.33, 0.18, 0.92, 0.86],
+      [-0.95, 0.18, 0.92, 0.825],
+      [-0.1, 0.18, 0.92, 0.82],
+      [0.8, 0.18, 0.92, 0.82],
+      [1.18, 0.19, 0.9, 0.86],
+      [1.5, 0.2, 0.88, 0.855],
+      [1.78, 0.22, 0.85, 0.82],
+      [2.0, 0.25, 0.8, 0.77],
+      [2.1, 0.29, 0.74, 0.72],
+      [2.16, 0.37, 0.64, 0.48],
+    ];
+    addGeo(
+      loft(bodyStations.map(([sx, yb, yt, w]) => ({ x: sx, ring: bodyRing(yb, yt, w) }))),
+      bodyMat,
+    );
 
-    // Cabin: extruded side profile with a steep hatch and raked windscreen.
-    const shape = new THREE.Shape();
-    shape.moveTo(-1.68, 0.82);
-    shape.lineTo(-1.5, 1.34);
-    shape.lineTo(-1.3, 1.42);
-    shape.lineTo(0.16, 1.43);
-    shape.lineTo(0.44, 1.36);
-    shape.lineTo(1.05, 0.84);
-    shape.closePath();
-    const cabinGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: 1.42,
+    // ---------------------------------------------------------------
+    // Greenhouse: side profile with rounded bevel and tumblehome.
+    // ---------------------------------------------------------------
+    const cabinShape = new THREE.Shape();
+    cabinShape.moveTo(-1.8, 0.82);
+    cabinShape.lineTo(-1.75, 1.03);
+    cabinShape.quadraticCurveTo(-1.6, 1.2, -1.4, 1.355);
+    cabinShape.quadraticCurveTo(-1.32, 1.445, -1.13, 1.46);
+    cabinShape.lineTo(-0.48, 1.47);
+    cabinShape.quadraticCurveTo(0.04, 1.47, 0.25, 1.43);
+    cabinShape.quadraticCurveTo(0.34, 1.4, 0.46, 1.29);
+    cabinShape.lineTo(0.95, 0.96);
+    cabinShape.quadraticCurveTo(1.03, 0.89, 1.0, 0.85);
+    cabinShape.lineTo(0.9, 0.82);
+    cabinShape.closePath();
+    const cabinGeo = new THREE.ExtrudeGeometry(cabinShape, {
+      depth: 1.36,
       bevelEnabled: true,
-      bevelThickness: 0.035,
-      bevelSize: 0.04,
-      bevelSegments: 2,
+      bevelThickness: 0.055,
+      bevelSize: 0.055,
+      bevelSegments: 4,
+      curveSegments: 8,
+    });
+    cabinGeo.translate(0, 0, -0.68);
+    const cabinBase = 0.83;
+    const cabinTop = 1.47;
+    const cabinTumble = 0.27;
+    const cabinHalfBase = 0.735;
+    const cPos = cabinGeo.getAttribute('position');
+    for (let i = 0; i < cPos.count; i++) {
+      const py = cPos.getY(i);
+      const t = Math.min(1, Math.max(0, (py - cabinBase) / (cabinTop - cabinBase)));
+      cPos.setZ(i, cPos.getZ(i) * (1 - cabinTumble * t));
+    }
+    cPos.needsUpdate = true;
+    cabinGeo.computeVertexNormals();
+    addGeo(cabinGeo, bodyMat);
+
+    const cabinHalf = (py: number): number => {
+      const t = Math.min(1, Math.max(0, (py - cabinBase) / (cabinTop - cabinBase)));
+      return cabinHalfBase * (1 - cabinTumble * t);
+    };
+    const cabinPatch = (pts: [number, number][], side: number, mat: THREE.Material, offset = 0.011) => {
+      const shape = new THREE.Shape();
+      pts.forEach(([px, py], i) => {
+        if (i === 0) shape.moveTo(px, py);
+        else shape.lineTo(px, py);
+      });
+      shape.closePath();
+      const geo = new THREE.ShapeGeometry(shape);
+      const pa = geo.getAttribute('position');
+      for (let i = 0; i < pa.count; i++) {
+        const py = pa.getY(i);
+        pa.setZ(i, side * (cabinHalf(py) + offset));
+      }
+      pa.needsUpdate = true;
+      geo.computeVertexNormals();
+      c.add(new THREE.Mesh(geo, mat));
+    };
+
+    // Side glass panels that follow the tumblehome of the cabin.
+    const frontGlass: [number, number][] = [
+      [0.8, 0.95],
+      [0.46, 1.25],
+      [0.12, 1.375],
+      [-0.08, 1.4],
+      [-0.08, 0.95],
+    ];
+    const rearGlass: [number, number][] = [
+      [-0.2, 0.95],
+      [-0.2, 1.405],
+      [-0.65, 1.42],
+      [-0.99, 1.39],
+      [-1.2, 1.06],
+      [-1.1, 0.95],
+    ];
+    for (const side of [-1, 1]) {
+      cabinPatch(frontGlass, side, glassMat);
+      cabinPatch(rearGlass, side, glassMat);
+      // Gloss black B-pillar trim.
+      cabinPatch(
+        [
+          [-0.08, 0.95],
+          [-0.08, 1.4],
+          [-0.2, 1.405],
+          [-0.2, 0.95],
+        ],
+        side,
+        trimMat,
+        0.014,
+      );
+      // Rubber beltline strip under the windows.
+      const belt: [number, number, number][] = [];
+      for (let k = 0; k <= 12; k++) {
+        const bx = 0.82 - (1.94 * k) / 12;
+        const by = 0.945;
+        belt.push([bx, by, side * (cabinHalf(by) + 0.013)]);
+      }
+      tube(c, belt, 0.011, trimMat, {}, 18, 5);
+      // Door handles.
+      for (const hx of [-0.06, -0.82]) {
+        rbox(c, 0.17, 0.034, 0.024, 0.012, bodyMat, hx, 0.84, side * 0.829, {});
+      }
+      // Door mirror: stalk, painted cap and glass.
+      rbox(c, 0.07, 0.05, 0.12, 0.02, trimMat, 0.82, 0.92, side * 0.83, {});
+      rbox(c, 0.18, 0.1, 0.14, 0.045, bodyMat, 0.77, 0.99, side * 0.9, {});
+      rbox(c, 0.022, 0.07, 0.1, 0.015, lensMat, 0.677, 0.995, side * 0.915, {});
+      rbox(c, 0.035, 0.018, 0.05, 0.008, amberMat, 0.85, 0.995, side * 0.93, {});
+      // Side skirt and a subtle lower door crease.
+      rbox(c, 2.04, 0.075, 0.05, 0.02, trimMat, -0.06, 0.205, side * 0.81, {});
+      rbox(c, 3.0, 0.018, 0.018, 0.008, bodyMat, -0.05, 0.7, side * 0.832, {});
+      // Roof rail.
+      rbox(c, 0.92, 0.032, 0.04, 0.012, trimMat, -0.58, 1.437, side * 0.44, {});
+    }
+
+    // Windscreen and rear hatch glass.
+    quad(
+      [
+        [0.9, 0.975, -0.6],
+        [0.34, 1.385, -0.47],
+        [0.34, 1.385, 0.47],
+        [0.9, 0.975, 0.6],
+      ],
+      glassMat,
+    );
+    quad(
+      [
+        [-1.5, 1.385, -0.46],
+        [-1.86, 0.99, -0.58],
+        [-1.86, 0.99, 0.58],
+        [-1.5, 1.385, 0.46],
+      ],
+      glassMat,
+    );
+    // Windscreen wipers.
+    tube(
+      c,
+      [
+        [0.885, 0.99, -0.44],
+        [0.66, 1.16, -0.02],
+        [0.4, 1.33, 0.32],
+      ],
+      0.012,
+      trimMat,
+      {},
+      12,
+      5,
+    );
+    tube(
+      c,
+      [
+        [0.885, 0.99, 0.4],
+        [0.66, 1.16, 0.74],
+      ],
+      0.012,
+      trimMat,
+      {},
+      10,
+      5,
+    );
+    // Rear wiper.
+    tube(
+      c,
+      [
+        [-1.88, 1.02, -0.04],
+        [-1.755, 1.17, 0.14],
+        [-1.615, 1.295, 0.34],
+      ],
+      0.011,
+      trimMat,
+      {},
+      10,
+      5,
+    );
+
+    // ---------------------------------------------------------------
+    // Wheels: rounded tyres, gold ten-spoke rims, discs and calipers.
+    // ---------------------------------------------------------------
+    const wheelX = [-1.33, 1.33] as const;
+    const wheelY = 0.34;
+    for (const wx of wheelX) {
+      for (const side of [-1, 1]) {
+        // Dark wheel well and painted arch flare.
+        const arch = addGeo(
+          new THREE.CircleGeometry(0.425, 28),
+          darkMat,
+          wx,
+          wheelY,
+          side * 0.866,
+          0,
+          side === 1 ? 0 : Math.PI,
+          0,
+        );
+        arch.renderOrder = 0;
+        torus(c, 0.415, 0.042, bodyMat, wx, wheelY, side * 0.869, {}, 8, 24, Math.PI);
+        // Wheel assembly.
+        const wz = side * 0.8;
+        torus(c, 0.245, 0.095, rubberMat, wx, wheelY, wz, {}, 10, 28);
+        torus(c, 0.303, 0.014, sidewallMat, wx, wheelY, side * 0.887, {}, 6, 28);
+        kcyl(c, 0.232, 0.238, 0.17, goldMat, wx, wheelY, side * 0.8, 24, { rx: Math.PI / 2 });
+        torus(c, 0.225, 0.02, goldTrimMat, wx, wheelY, side * 0.887, {}, 7, 28);
+        kcyl(c, 0.158, 0.158, 0.014, chromeMat, wx, wheelY, side * 0.862, 22, {
+          rx: Math.PI / 2,
+          surface: 'metal',
+          mat: { roughness: 0.4, metalness: 0.8 },
+        });
+        rbox(c, 0.07, 0.14, 0.03, 0.012, redMat, wx + 0.1, wheelY + 0.04, side * 0.87, { rz: -0.5 });
+        kcyl(c, 0.186, 0.186, 0.045, darkMat, wx, wheelY, side * 0.874, 22, { rx: Math.PI / 2 });
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2;
+          rbox(
+            c,
+            0.037,
+            0.16,
+            0.026,
+            0.011,
+            goldMat,
+            wx + Math.sin(a) * 0.126,
+            wheelY + Math.cos(a) * 0.126,
+            side * 0.893,
+            { rz: -a },
+          );
+        }
+        kcyl(c, 0.06, 0.06, 0.05, goldMat, wx, wheelY, side * 0.888, 18, { rx: Math.PI / 2 });
+        kcyl(c, 0.029, 0.029, 0.064, chromeMat, wx, wheelY, side * 0.891, 14, { rx: Math.PI / 2 });
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2 + 0.3;
+          kcyl(
+            c,
+            0.012,
+            0.012,
+            0.02,
+            goldTrimMat,
+            wx + Math.sin(a) * 0.078,
+            wheelY + Math.cos(a) * 0.078,
+            side * 0.898,
+            8,
+            { rx: Math.PI / 2 },
+          );
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------
+    // Front end: bonnet scoop, swept lamps, grille, intakes and splitter.
+    // ---------------------------------------------------------------
+    const scoop = new THREE.Shape();
+    scoop.moveTo(1.6, 0.83);
+    scoop.lineTo(1.6, 0.91);
+    scoop.quadraticCurveTo(1.56, 0.955, 1.46, 0.965);
+    scoop.lineTo(1.12, 0.95);
+    scoop.lineTo(1.02, 0.88);
+    scoop.closePath();
+    const scoopGeo = new THREE.ExtrudeGeometry(scoop, {
+      depth: 0.34,
+      bevelEnabled: true,
+      bevelThickness: 0.025,
+      bevelSize: 0.028,
+      bevelSegments: 3,
       curveSegments: 4,
     });
-    const cabin = new THREE.Mesh(cabinGeo, pbrMaterial(body, { surface: 'paint', roughness: 0.26, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.15 }));
-    cabin.position.set(0, 0, -0.71);
-    cabin.castShadow = true;
-    cabin.receiveShadow = true;
-    c.add(cabin);
-
-    // Sloping bonnet with scoop, and roof rails.
-    rbox(c, 1.18, 0.085, 1.56, 0.035, body, 1.34, 0.9, 0, { ...paintP, rz: -0.07 });
-    rbox(c, 0.38, 0.07, 0.36, 0.03, bodyDark, 1.26, 0.985, 0, { ...paintP, rz: -0.07 });
-    rbox(c, 0.26, 0.05, 0.27, 0.012, '#14191c', 1.25, 1.018, 0, { ...darkP, rz: -0.07 });
-    for (const wz of [-0.6, 0.6]) rbox(c, 1.14, 0.035, 0.045, 0.012, '#1d2226', -0.56, 1.48, wz, darkP);
-
-    // Windows: side glass (front and rear doors), windscreen, hatch glass.
+    scoopGeo.translate(0, 0, -0.17);
+    addGeo(scoopGeo, bodyMat);
+    rbox(c, 0.03, 0.046, 0.3, 0.012, darkMat, 1.624, 0.868, 0, {});
+    rbox(c, 0.024, 0.014, 0.26, 0.006, trimMat, 1.634, 0.848, 0, {});
     for (const side of [-1, 1]) {
-      rbox(c, 0.92, 0.29, 0.022, 0.045, '#1a2a31', -0.48, 1.13, side * 0.765, glassP);
-      rbox(c, 0.4, 0.25, 0.022, 0.04, '#1a2a31', -1.22, 1.14, side * 0.765, glassP);
-      rbox(c, 0.055, 0.31, 0.026, 0.012, '#15191c', -0.955, 1.12, side * 0.77, darkP);
-      rbox(c, 0.05, 0.28, 0.026, 0.012, '#15191c', 0.02, 1.12, side * 0.77, darkP);
-      // Door mirrors and handles.
-      rbox(c, 0.17, 0.1, 0.13, 0.035, body, 0.62, 1.01, side * 0.93, paintP);
-      rbox(c, 0.035, 0.075, 0.11, 0.015, '#1a2a31', 0.69, 1.01, side * 0.96, glassP);
-      rbox(c, 0.15, 0.032, 0.025, 0.012, bodyDark, -0.03, 0.9, side * 0.86, paintP);
-      rbox(c, 0.15, 0.032, 0.025, 0.012, bodyDark, -0.78, 0.9, side * 0.86, paintP);
+      // Bonnet vents near the windscreen.
+      rbox(c, 0.085, 0.016, 0.13, 0.007, darkMat, 0.99, 0.922, side * 0.47, {});
+      // Headlamp: dark housing, smoked lens, projector, DRL strip and amber corner.
+      rbox(c, 0.13, 0.15, 0.35, 0.06, trimMat, 2.04, 0.705, side * 0.53, { ry: -side * 0.38 });
+      rbox(c, 0.075, 0.122, 0.305, 0.055, lensMat, 2.072, 0.705, side * 0.54, { ry: -side * 0.38 });
+      const proj = addGeo(new THREE.SphereGeometry(1, 14, 10), ledMat, 2.108, 0.702, side * 0.48);
+      proj.scale.set(0.034, 0.06, 0.066);
+      rbox(c, 0.022, 0.018, 0.16, 0.007, ledMat, 2.098, 0.755, side * 0.56, { ry: -side * 0.38 });
+      rbox(c, 0.065, 0.058, 0.1, 0.022, amberMat, 2.06, 0.655, side * 0.705, { ry: -side * 0.3 });
+      // Fog lamp set into the bumper corner.
+      kcyl(c, 0.07, 0.07, 0.07, trimMat, 2.125, 0.385, side * 0.5, 14, { rz: Math.PI / 2 });
+      kcyl(c, 0.048, 0.048, 0.025, lensMat, 2.163, 0.385, side * 0.5, 12, { rz: Math.PI / 2 });
+      // Front bumper corner vent.
+      rbox(c, 0.05, 0.16, 0.1, 0.025, darkMat, 2.055, 0.41, side * 0.73, { ry: side * 0.32 });
     }
-    rbox(c, 0.045, 0.86, 1.28, 0.03, '#1a2a31', 0.665, 1.135, 0, { ...glassP, rz: 0.62 });
-    rbox(c, 0.045, 0.54, 1.28, 0.03, '#1a2a31', -1.655, 1.14, 0, { ...glassP, rz: -0.48 });
-    // Rear wiper, tailgate seam, fuel flap and front plate.
-    rbox(c, 0.035, 0.03, 0.4, 0.008, '#121618', -1.7, 1.14, 0, darkP);
-    rbox(c, 0.02, 0.62, 0.025, 0.006, '#1d2f4f', -2.03, 0.62, 0, paintP);
-    kcyl(c, 0.09, 0.09, 0.02, bodyDark, -1.62, 0.68, 0.86, 14, { ...paintP, rx: Math.PI / 2 });
-    rbox(c, 0.03, 0.11, 0.32, 0.01, '#f1ead8', 2.065, 0.55, 0, { surface: 'paint' });
+    // Front grille with dark mesh slats and a chrome brow.
+    rbox(c, 0.06, 0.125, 0.52, 0.025, darkMat, 2.145, 0.62, 0, {});
+    for (let i = 0; i < 3; i++) {
+      rbox(c, 0.024, 0.012, 0.45, 0.005, trimMat, 2.18, 0.588 + i * 0.032, 0, {});
+    }
+    rbox(c, 0.03, 0.026, 0.56, 0.01, chromeMat, 2.15, 0.692, 0, {});
+    rbox(c, 0.018, 0.032, 0.1, 0.007, chromeMat, 2.175, 0.62, 0, {});
+    // Lower intake, front splitter and number plate.
+    rbox(c, 0.05, 0.125, 0.9, 0.03, darkMat, 2.145, 0.385, 0, {});
+    rbox(c, 0.024, 0.016, 0.78, 0.007, trimMat, 2.175, 0.425, 0, {});
+    rbox(c, 0.32, 0.035, 1.45, 0.015, trimMat, 1.99, 0.225, 0, {});
+    rbox(c, 0.03, 0.028, 1.25, 0.01, bodyMat, 2.04, 0.275, 0, {});
+    rbox(c, 0.025, 0.125, 0.34, 0.01, trimMat, 2.155, 0.52, 0, {});
+    rbox(c, 0.018, 0.105, 0.3, 0.008, plateMat, 2.172, 0.52, 0, {});
+
+    // ---------------------------------------------------------------
+    // Rear end: hatch spoiler, lamps, diffuser, exhaust and plate.
+    // ---------------------------------------------------------------
+    // Integrated roof spoiler with end plates and high mounted stop lamp.
+    const spoilerShape = new THREE.Shape();
+    spoilerShape.moveTo(-1.68, 1.375);
+    spoilerShape.lineTo(-1.66, 1.4);
+    spoilerShape.lineTo(-1.32, 1.452);
+    spoilerShape.lineTo(-1.26, 1.442);
+    spoilerShape.lineTo(-1.33, 1.39);
+    spoilerShape.closePath();
+    const spoilerGeo = new THREE.ExtrudeGeometry(spoilerShape, {
+      depth: 1.08,
+      bevelEnabled: true,
+      bevelThickness: 0.025,
+      bevelSize: 0.025,
+      bevelSegments: 3,
+      curveSegments: 4,
+    });
+    spoilerGeo.translate(0, 0, -0.54);
+    addGeo(spoilerGeo, bodyMat);
+    rbox(c, 0.14, 0.06, 0.045, 0.02, trimMat, -1.47, 1.405, -0.555, { rz: 0.25 });
+    rbox(c, 0.14, 0.06, 0.045, 0.02, trimMat, -1.47, 1.405, 0.555, { rz: 0.25 });
+    rbox(c, 0.035, 0.022, 0.24, 0.008, redMat, -1.675, 1.395, 0, {});
+    // Tail lamps wrap around the rear corners.
+    for (const side of [-1, 1]) {
+      rbox(c, 0.09, 0.17, 0.31, 0.05, trimMat, -2.115, 0.745, side * 0.42, { ry: side * 0.32 });
+      rbox(c, 0.06, 0.13, 0.25, 0.038, redMat, -2.145, 0.75, side * 0.42, { ry: side * 0.32 });
+      rbox(c, 0.065, 0.05, 0.1, 0.018, lensMat, -2.158, 0.742, side * 0.32, { ry: side * 0.32 });
+      rbox(c, 0.14, 0.14, 0.19, 0.045, redMat, -2.045, 0.75, side * 0.635, { ry: side * 0.35 });
+    }
+    // Rear diffuser and fins.
+    rbox(c, 0.18, 0.125, 1.32, 0.04, trimMat, -2.075, 0.31, 0, {});
+    for (const fz of [-0.34, 0, 0.34]) {
+      rbox(c, 0.16, 0.09, 0.045, 0.012, darkMat, -2.13, 0.3, fz, {});
+    }
+    // Exhaust tip.
+    kcyl(c, 0.06, 0.055, 0.18, chromeMat, -2.07, 0.305, -0.48, 16, { rz: Math.PI / 2 });
+    kcyl(c, 0.045, 0.045, 0.02, darkMat, -2.17, 0.305, -0.48, 14, { rz: Math.PI / 2 });
+    // Rear number plate and hatch handle.
+    rbox(c, 0.025, 0.125, 0.34, 0.01, trimMat, -2.155, 0.54, 0, {});
+    rbox(c, 0.018, 0.105, 0.3, 0.008, plateMat, -2.172, 0.54, 0, {});
+    rbox(c, 0.04, 0.035, 0.34, 0.015, trimMat, -1.805, 0.925, 0, {});
+    // Fuel flap on the right rear quarter.
+    kcyl(c, 0.088, 0.088, 0.016, bodyMat, -1.62, 0.66, 0.829, 18, { rx: Math.PI / 2 });
 
     markShadows(c);
     // Merge the many small parts into a few material batches, but keep them out of
@@ -1148,8 +1545,8 @@ export class World {
     };
     cafeTable(5.45, 4.35, '#f0e4cc', '#3e8279');
     cafeTable(7.95, 4.35, '#3e8279', '#f0e4cc');
-    solidCircle(5.45, 4.35, 0.56);
-    solidCircle(7.95, 4.35, 0.56);
+    solidCircle(5.45, 4.35, 0.86);
+    solidCircle(7.95, 4.35, 0.86);
 
     // --- Upgraded park benches at the far ends of the pavement ---
     for (const bx of [-7.45, 11.35]) {
@@ -1206,6 +1603,7 @@ export class World {
       lathe(g, [[0.001, 0.1], [0.07, 0.1], [0.085, 0.24], [0.04, 0.3], [0.001, 0.3]], '#ffe1a6', lx, 0.0, lz, 14, { surface: 'ceramic', mat: { emissive: 0xffb45a, emissiveIntensity: 0.9, roughness: 0.3 } });
       lathe(g, [[0.001, 0.3], [0.09, 0.3], [0.1, 0.32], [0.03, 0.38], [0.001, 0.4]], '#4f5a5f', lx, 0.0, lz, 14, METP);
       this.addContactShadow(g, lx, 0.007, lz, 0.14, 0.14);
+      solidCircle(lx, lz, 0.12);
     }
 
     // --- Opposite pavement, far lamps, parked cars and a long row of townhouses ---
@@ -4402,15 +4800,37 @@ export class World {
   }
 
   private pedLaneZ(x: number, side: Pedestrian['side'], lane: number): number {
-    if (side === 'far') return 10.72 + lane * 0.45;
-    let z = 3.82 + lane * 0.2;
-    // Step around the shop's flower beds and topiaries.
-    if (x > -4.3 && x < 4.05) z = Math.max(z, 3.99);
-    // Go around the pavement chalkboard.
-    if (x > -0.05 && x < 2.0) z = Math.max(z, 4.44);
-    // Detour onto the street edge around the cafe seating.
-    const t = Math.min(1, Math.max(0, (x - 3.7) / 1.15)) * Math.min(1, Math.max(0, (9.35 - x) / 1.15));
-    return Math.max(z, 3.8 + t * 1.95);
+    const smooth = (a: number, b: number, v: number) => {
+      const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    if (side === 'far') {
+      let z = 10.72 + lane * 0.32;
+      // Step around the two far-side street lamps.
+      const lift = Math.max(
+        smooth(-13.5, -12.9, x) * (1 - smooth(-11.9, -11.3, x)),
+        smooth(9.6, 10.1, x) * (1 - smooth(11.1, 11.6, x)),
+      );
+      z = z + (Math.max(z, 10.98) - z) * lift;
+      return z;
+    }
+    let z = 3.84 + lane * 0.14;
+    // Pass the left park bench on the wall side.
+    const bench = smooth(-9.0, -8.4, x) * (1 - smooth(-6.5, -5.9, x));
+    z = z + (3.46 - z) * bench;
+    // Stay clear of the flower beds and topiaries along the shopfront.
+    const front = smooth(-4.6, -4.0, x) * (1 - smooth(3.95, 4.55, x));
+    z = z + (Math.max(z, 3.98) - z) * front;
+    // Weave between the stepping-stone lanterns.
+    const between = smooth(-1.72, -1.5, x) * (1 - smooth(-0.68, -0.5, x));
+    z = z + (4.31 - z) * between * front;
+    // Pass the middle lantern and the chalkboard sign on the street side.
+    const south = smooth(-0.75, -0.28, x) * (1 - smooth(1.75, 2.1, x));
+    z = z + (4.72 - z) * south;
+    // Go around the cafe terrace and the parked hatchback through the road.
+    const road = smooth(1.85, 2.55, x);
+    z = z + (7.42 - z) * road;
+    return z;
   }
 
   private assignWalkerToCustomer(uid: string): boolean {
@@ -4419,7 +4839,7 @@ export class World {
     let best: Pedestrian | null = null;
     let bestDist = Infinity;
     for (const p of this.pedestrians) {
-      if (p.side !== 'near' || p.mode !== 'walk') continue;
+      if (p.side !== 'near' || p.mode !== 'walk' || p.x > 1.8) continue;
       const d = Math.abs(p.x + 0.5);
       if (d < bestDist) {
         bestDist = d;
@@ -4454,11 +4874,12 @@ export class World {
     const open = this.core.state.phase === 'open' && this.mode === 'play';
     for (let i = this.pedestrians.length - 1; i >= 0; i--) {
       const p = this.pedestrians[i]!;
+      const profile = (at: number) => this.pedLaneZ(at, p.side, p.lane);
       if (p.mode === 'hidden') {
         p.wait -= dt;
         if (p.wait <= 0) {
-          p.x = p.dir > 0 ? -10.6 : 10.6;
-          p.z = this.pedLaneZ(p.x, p.side, p.lane);
+          p.x = p.dir > 0 ? -10.6 : 10.15;
+          p.z = profile(p.x);
           p.mode = 'walk';
           p.phase = 0;
           p.group.visible = true;
@@ -4467,27 +4888,42 @@ export class World {
       }
       let vx = 0;
       let vz = 0;
-      if (p.mode === 'walk') {
-        vx = p.dir * p.speed;
-        const targetZ = this.pedLaneZ(p.x, p.side, p.lane);
-        let dz = targetZ - p.z;
-        dz = Math.max(-2.4, Math.min(2.4, dz));
-        vz = dz * 5;
+      if (p.mode === 'walk' || p.mode === 'arrive') {
+        const dir = p.mode === 'arrive' ? (p.x < -0.5 ? 1 : -1) : p.dir;
+        // Follow the clear pavement profile at a steady pace.
+        const slope = (profile(p.x + dir * 0.05) - profile(p.x - dir * 0.05)) / 0.1;
+        const speed = p.mode === 'arrive' ? Math.max(1.55, p.speed * 1.3) : p.speed;
+        const inv = 1 / Math.hypot(1, slope);
+        vx = dir * inv * speed;
+        vz = dir * slope * inv * speed;
         p.x += vx * dt;
-        p.z += vz * dt;
-        // Walkers on the shop side sometimes turn in through the open door.
-        if (p.side === 'near' && open && Math.abs(p.x + 0.5) < 0.8 && p.z < 4.6) {
-          if (Math.random() < dt * 0.5) {
+        p.z = profile(p.x);
+        if (p.mode === 'arrive') {
+          if (Math.abs(p.x + 0.5) < 0.06) {
             p.mode = 'enter';
             p.doorStage = 0;
-            p.arrivalUid = null;
           }
-        }
-        if (p.side === 'near' && (p.x > 10.8 || p.x < -10.8)) {
-          p.x = p.dir > 0 ? -10.8 : 10.8;
-          p.z = this.pedLaneZ(p.x, p.side, p.lane);
-        } else if (p.side === 'far' && (p.x > 22 || p.x < -22)) {
-          p.x = p.dir > 0 ? -22 : 22;
+        } else {
+          // Walkers on the shop side sometimes turn in through the open door.
+          if (p.side === 'near' && open && Math.abs(p.x + 0.5) < 0.8 && p.z < 4.6) {
+            if (Math.random() < dt * 0.5) {
+              p.mode = 'enter';
+              p.doorStage = 0;
+              p.arrivalUid = null;
+            }
+          }
+          if (p.side === 'near') {
+            if (p.dir > 0 && p.x > 10.15) {
+              p.x = -10.6;
+              p.z = profile(p.x);
+            } else if (p.dir < 0 && p.x < -10.6) {
+              p.x = 10.15;
+              p.z = profile(p.x);
+            }
+          } else if (p.side === 'far' && (p.x > 22 || p.x < -22)) {
+            p.x = p.dir > 0 ? -22 : 22;
+            p.z = profile(p.x);
+          }
         }
       } else {
         const tx = -0.5;
@@ -4499,7 +4935,7 @@ export class World {
           if (dist < 0.1) {
             p.doorStage = 1;
           } else {
-            const speed = p.mode === 'arrive' ? Math.max(1.55, p.speed * 1.3) : 1.4;
+            const speed = p.arrivalUid ? Math.max(1.55, p.speed * 1.3) : 1.4;
             vx = (dx / dist) * speed;
             vz = (dz / dist) * speed;
             p.x += vx * dt;
@@ -4510,7 +4946,7 @@ export class World {
           const dz = tz - p.z;
           if (dz > -0.08) {
             // Crossed the threshold: either become the customer inside, or stay a while.
-            if (p.mode === 'arrive' && p.arrivalUid) {
+            if (p.arrivalUid) {
               this.pendingArrivals.delete(p.arrivalUid);
               this.pedestrianGroup.remove(p.group);
               this.pedestrians.splice(i, 1);
