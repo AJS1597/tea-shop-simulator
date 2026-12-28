@@ -26,13 +26,11 @@ import {
   xpToNextLevel,
 } from '../game/config';
 import { canUseSave, isSaveSafe, loadState, saveState } from '../game/save';
-import type { IngredientId, ItemType, PackId, PrepKind, UpgradeId } from '../game/types';
+import type { IngredientId, ItemType, MiniKind, PackId, PrepKind, UpgradeId } from '../game/types';
 import { seatList } from '../game/grid';
 import { World } from '../world/World';
 import type { PaymentView, WorldHit } from '../world/World';
 import { GameAudio } from '../world/audio';
-import { mountMinigame } from './minigames';
-import type { MiniController, MiniKind } from './minigames';
 import {
   autoOrderScreen,
   completionScreen,
@@ -98,7 +96,7 @@ type Overlay =
     }
   | { kind: 'teabar'; barUid: string; orderId: number | null }
   | { kind: 'seed'; plotUid: string }
-  | { kind: 'prepChooser'; prepKind: PrepKind; matches: IngredientId[] }
+  | { kind: 'prepChooser'; prepKind: PrepKind; matches: IngredientId[]; stationUid: string }
   | { kind: 'minigame'; game: MiniKind; ingredient?: IngredientId };
 
 type PlannerOverlay = Extract<Overlay, { kind: 'planner' }>;
@@ -147,7 +145,6 @@ export class App {
 
   private overlay: Overlay | null = null;
   private lastPlanner: PlannerOverlay | null = null;
-  private mini: MiniController | null = null;
   private pendingLevelUps: number[] = [];
   private localNotice: { text: string; until: number } | null = null;
   private payUi: PaymentView | null = null;
@@ -197,6 +194,7 @@ export class App {
 
   private bindGlobalEvents(): void {
     window.addEventListener('keydown', (e) => this.onKeyDown(e));
+    window.addEventListener('keyup', (e) => this.onKeyUp(e));
     window.addEventListener(
       'pointerdown',
       () => {
@@ -319,10 +317,7 @@ export class App {
         }
         case 'brewAborted': {
           if (this.overlay?.kind === 'minigame' && this.overlay.game === 'brew') {
-            if (this.mini) {
-              this.mini.destroy();
-              this.mini = null;
-            }
+            this.world.cancelMini();
             this.setOverlay(null);
             this.afterOverlayClosed();
           }
@@ -442,9 +437,8 @@ export class App {
 
   private setOverlay(next: Overlay | null): void {
     const prev = this.overlay;
-    if (this.mini && (!next || next.kind !== 'minigame')) {
-      this.mini.destroy();
-      this.mini = null;
+    if (prev && prev.kind === 'minigame' && (!next || next.kind !== 'minigame')) {
+      this.world.cancelMini();
     }
     this.overlay = next;
     if (!next && this.core.canOpenSummary()) {
@@ -458,6 +452,10 @@ export class App {
       this.world.setInputEnabled(false);
     } else if (next.kind === 'planner') {
       this.world.setMode('planner');
+      this.world.setInputEnabled(true);
+    } else if (next.kind === 'minigame') {
+      // World already framed the station with a focus camera; avoid a forced sync
+      // that would rebuild item visuals and orphan the animated station parts.
       this.world.setInputEnabled(true);
     } else {
       this.world.setMode('play');
@@ -560,7 +558,6 @@ export class App {
     this.overlayRoot.innerHTML = html;
     this.overlayRoot.onclick = (e) => this.onOverlayClick(e);
     if (ov.kind === 'settings') this.bindSettingsInputs();
-    if (ov.kind === 'minigame') this.mountMini(ov);
     if (ov.kind === 'planner') this.syncPlannerWorld();
   }
 
@@ -1166,7 +1163,7 @@ export class App {
             (rt.carried[id] ?? 0) > 0,
         );
         if (matches.length === 0) return this.blocked(copy.prompts.noIngredients);
-        return this.enabled(copy.prepVerbs[kind], () => this.beginPrep(kind, matches));
+        return this.enabled(copy.prepVerbs[kind], () => this.beginPrep(kind, matches, it.uid));
       }
       if (it.type === 'storage') {
         return this.enabled(copy.prompts.openStockroom, () => {
@@ -1260,6 +1257,13 @@ export class App {
       return;
     }
     const ov = this.overlay;
+    if (ov && ov.kind === 'minigame') {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        this.world.miniKey(e.code, true, e.repeat);
+      }
+      return;
+    }
     if (!ov) {
       if (e.repeat) return;
       if (e.code === 'KeyE') {
@@ -1306,6 +1310,12 @@ export class App {
         }
       }
     }
+  }
+
+  private onKeyUp(e: KeyboardEvent): void {
+    const ov = this.overlay;
+    if (!ov || ov.kind !== 'minigame') return;
+    if (e.code === 'Space' || e.code === 'Enter') this.world.miniKey(e.code, false, false);
   }
 
   private handleEscape(): void {
@@ -1372,42 +1382,43 @@ export class App {
   // Mini-games
   // ------------------------------------------------------------------
 
-  private beginPrep(kind: PrepKind, matches: IngredientId[]): void {
-    if (matches.length === 1) this.startPrepGame(kind, matches[0]);
-    else this.setOverlay({ kind: 'prepChooser', prepKind: kind, matches });
+  private beginPrep(kind: PrepKind, matches: IngredientId[], stationUid: string): void {
+    if (matches.length === 1) this.startPrepGame(kind, matches[0], stationUid);
+    else this.setOverlay({ kind: 'prepChooser', prepKind: kind, matches, stationUid });
   }
 
-  private startPrepGame(kind: PrepKind, ingredient: IngredientId): void {
+  private setMiniStatus(text: string): void {
+    const el = this.overlayRoot.querySelector<HTMLElement>('#mg-status');
+    if (el) el.textContent = text;
+  }
+
+  private startMini3D(game: MiniKind, stationUid: string): boolean {
+    return this.world.startMini(game, stationUid, {
+      onDone: (stars) => this.onMiniDone(stars),
+      onSound: (name) => this.audio.play(name),
+      onStatus: (text) => this.setMiniStatus(text),
+    });
+  }
+
+  private startPrepGame(kind: PrepKind, ingredient: IngredientId, stationUid: string): void {
     const res = this.core.startPrep(ingredient);
     if (!res.ok) {
       this.setOverlay(null);
       this.flashNotice(res.code === 'full' ? copy.prompts.prepFull : copy.prompts.noIngredients);
       return;
     }
+    if (!this.startMini3D(kind, stationUid)) {
+      this.core.cancelPrep();
+      this.flashNotice(copy.prompts.noIngredients);
+      return;
+    }
     this.setOverlay({ kind: 'minigame', game: kind, ingredient });
   }
 
-  private mountMini(ov: Extract<Overlay, { kind: 'minigame' }>): void {
-    if (this.mini) {
-      this.mini.destroy();
-      this.mini = null;
-    }
-    const stage = this.overlayRoot.querySelector<HTMLElement>('#mg-stage');
-    if (!stage) return;
-    const ingredientName = ov.game === 'brew' ? '' : copy.ingredientNames[ov.ingredient ?? 'green'];
-    void ingredientName;
-    this.mini = mountMinigame(stage, ov.game, this.core.state.upgrades.steadyHands, {
-      onDone: (stars) => this.onMiniDone(ov, stars),
-      onSound: (name) => this.audio.play(name),
-    });
-  }
-
-  private onMiniDone(ov: Extract<Overlay, { kind: 'minigame' }>, stars: number): void {
-    if (!this.overlay || this.overlay.kind !== 'minigame') return;
-    if (this.mini) {
-      this.mini.destroy();
-      this.mini = null;
-    }
+  private onMiniDone(stars: number): void {
+    const ov = this.overlay;
+    if (!ov || ov.kind !== 'minigame') return;
+    this.world.cancelMini();
     if (ov.game === 'brew') {
       this.core.finishBrew(stars);
     } else {
@@ -1421,10 +1432,7 @@ export class App {
   private cancelMini(click: boolean): void {
     const ov = this.overlay;
     if (!ov || ov.kind !== 'minigame') return;
-    if (this.mini) {
-      this.mini.destroy();
-      this.mini = null;
-    }
+    this.world.cancelMini();
     if (ov.game === 'brew') this.core.cancelBrew();
     else this.core.cancelPrep();
     this.setOverlay(null);
@@ -1650,6 +1658,10 @@ export class App {
       if (ov.orderId === null) return;
       const res = this.core.beginBrew(ov.orderId, ov.barUid);
       if (!res.ok) return;
+      if (!this.startMini3D('brew', ov.barUid)) {
+        this.core.cancelBrew();
+        return;
+      }
       this.setOverlay({ kind: 'minigame', game: 'brew' });
     }
   }
@@ -2032,7 +2044,7 @@ export class App {
   ): void {
     if (action === 'prep-choose' && key) {
       const ing = key as IngredientId;
-      if (ov.matches.includes(ing)) this.startPrepGame(ov.prepKind, ing);
+      if (ov.matches.includes(ing)) this.startPrepGame(ov.prepKind, ing, ov.stationUid);
     }
   }
 

@@ -68,9 +68,9 @@ const HAIRP: Place = { surface: 'fabric', mat: { roughness: 0.46, envMapIntensit
 // Human builder
 // ---------------------------------------------------------------------------
 
-function hairMass(g: THREE.Group, color: string, r = 0.19, zOff = -0.075, y = 1.215): void {
-  // Hair volume sits behind the face so the forehead stays open and the hairline reads clearly.
-  sph(g, r, color, 0, y, zOff, 12, 10, HAIRP).scale.set(1.03, 1.06, 0.92);
+function hairMass(g: THREE.Group, color: string, r = 0.19, zOff = -0.075, y = 1.195): void {
+  // Hair volume sits behind the face, tucked under the hair cap so no seam shows on the crown.
+  sph(g, r, color, 0, y, zOff, 12, 10, HAIRP).scale.set(1.02, 0.98, 0.9);
 }
 
 function hairCap(g: THREE.Group, color: string, radius = 0.2, y = 1.225, theta = 0.35): void {
@@ -164,21 +164,24 @@ function buildHair(g: THREE.Group, o: Outfit): void {
       break;
     }
     case 'beanie': {
-      // Ribbed knit beanie with a folded cuff and pom-pom.
+      // Soft knit beanie: folded cuff, rounded crown with fine ribs and a pom-pom.
       const wool = o.accent;
-      lathe(g, [[0.001, -0.09], [0.2, -0.09], [0.196, -0.035], [0.17, 0.025], [0.11, 0.062], [0.001, 0.07]], wool, 0, 1.38, -0.015, 24, { surface: 'fabric', mat: { roughness: 0.95 } });
-      const cuff = attach(g, new THREE.CylinderGeometry(0.205, 0.208, 0.085, 28, 1, false), o.topDark, { surface: 'fabric', mat: { roughness: 0.95 } });
-      cuff.position.set(0, 1.315, -0.015);
-      cuff.rotation.x = -0.07;
+      const cuff = attach(g, new THREE.CylinderGeometry(0.206, 0.212, 0.085, 28, 1, false), o.topDark, { surface: 'fabric', mat: { roughness: 0.95 } });
+      cuff.position.set(0, 1.315, -0.014);
+      cuff.rotation.x = -0.06;
+      ring(g, 0.209, 0.012, wool, 0, 1.282, -0.014, { surface: 'fabric', mat: { roughness: 0.95 } }, 6, 28);
+      lathe(g, [[0.001, -0.02], [0.203, -0.02], [0.2, 0.02], [0.183, 0.06], [0.15, 0.095], [0.105, 0.12], [0.05, 0.133], [0.001, 0.136]], wool, 0, 1.365, -0.014, 28, { surface: 'fabric', mat: { roughness: 0.95 } });
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * Math.PI * 2;
-        tube(g, [[Math.cos(a) * 0.207, 1.278, Math.sin(a) * 0.207 - 0.02], [Math.cos(a) * 0.203, 1.345, Math.sin(a) * 0.203 - 0.017]], 0.008, wool, { surface: 'fabric' }, 6, 5);
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        tube(g, [[ca * 0.198, 1.385, sa * 0.198 - 0.014], [ca * 0.172, 1.44, sa * 0.172 - 0.014], [ca * 0.115, 1.482, sa * 0.115 - 0.014]], 0.006, wool, { surface: 'fabric' }, 6, 4);
       }
-      sph(g, 0.055, wool, 0, 1.475, -0.02, 12, 8, { surface: 'fabric' });
-      // Short fringe showing under the hat.
-      hairTuft(g, hair, -0.08, 1.305, 0.128, 0.085, 0.05, 0.055, 0.3);
-      hairTuft(g, hair, 0.055, 1.31, 0.128, 0.09, 0.048, 0.055, -0.2);
-      hairTuft(g, hair, -0.13, 1.27, 0.075, 0.04, 0.075, 0.07, 0.1);
+      sph(g, 0.055, wool, 0, 1.515, -0.014, 12, 8, { surface: 'fabric' });
+      // Short fringe showing under the cuff.
+      hairTuft(g, hair, -0.075, 1.262, 0.155, 0.085, 0.045, 0.05, 0.3);
+      hairTuft(g, hair, 0.055, 1.266, 0.155, 0.09, 0.044, 0.05, -0.2);
+      hairTuft(g, hair, -0.13, 1.255, 0.105, 0.04, 0.07, 0.065, 0.1);
       break;
     }
     case 'beret': {
@@ -191,12 +194,12 @@ function buildHair(g: THREE.Group, o: Outfit): void {
       hairTuft(g, hair, -0.06, 1.33, 0.12, 0.1, 0.058, 0.062, 0.4);
       hairTuft(g, hair, 0.07, 1.335, 0.115, 0.09, 0.055, 0.06, -0.3);
       const beret = o.accent;
-      const b = sph(g, 1, beret, 0.035, 1.395, -0.025, 24, 16, { surface: 'fabric', mat: { roughness: 0.92 } });
-      b.scale.set(0.225, 0.075, 0.205);
+      const b = sph(g, 1, beret, 0.035, 1.4, -0.022, 24, 16, { surface: 'fabric', mat: { roughness: 0.92 } });
+      b.scale.set(0.222, 0.074, 0.202);
       b.rotation.z = -0.18;
       b.rotation.x = -0.08;
-      cyl(g, 0.008, 0.008, 0.045, beret, 0.055, 1.47, -0.025, 10, { surface: 'fabric', rz: -0.2 });
-      torus(g, 0.188, 0.018, o.topDark, 0.03, 1.352, -0.02, { surface: 'fabric' }, 7, 26).rotation.set(Math.PI / 2 - 0.1, 0, -0.18);
+      cyl(g, 0.011, 0.013, 0.028, beret, 0.06, 1.478, -0.024, 10, { surface: 'fabric', rz: -0.2 });
+      torus(g, 0.192, 0.015, o.topDark, 0.03, 1.368, -0.02, { surface: 'fabric' }, 7, 26).rotation.set(Math.PI / 2 - 0.1, 0, -0.18);
       break;
     }
   }
@@ -216,19 +219,20 @@ function buildFace(g: THREE.Group, o: Outfit): void {
   // Eyes: warm whites, coloured irises, pupils and a bright catchlight.
   const irisColor = ['#5b7c53', '#6d4a33', '#4e7f8c', '#6b8a3f', '#5a4635', '#3c7780', '#4a362b', '#557f6b'][OUTFITS.indexOf(o) % 8] ?? '#5b7c53';
   for (const s of [-1, 1]) {
-    const sc = sph(g, 1, '#fff8ec', s * 0.069, 1.22, 0.145, 12, 10, { surface: 'ceramic', mat: { roughness: 0.18, clearcoat: 0.6, envMapIntensity: 1.2 } });
-    sc.scale.set(0.041, 0.05, 0.021);
-    const iris = sph(g, 1, irisColor, s * 0.069, 1.218, 0.161, 12, 10, { surface: 'ceramic', mat: { roughness: 0.12, clearcoat: 0.8 } });
-    iris.scale.set(0.027, 0.034, 0.013);
-    const pupil = sph(g, 1, '#181412', s * 0.069, 1.218, 0.17, 10, 8, { surface: 'ceramic' });
-    pupil.scale.set(0.016, 0.022, 0.007);
-    sph(g, 0.0095, '#ffffff', s * 0.069 - 0.008, 1.231, 0.1765, 10, 8, { ...PLACE_GLOW });
-    sph(g, 0.005, '#ffffff', s * 0.069 + 0.009, 1.21, 0.1755, 8, 6, { ...PLACE_GLOW });
+    const ex = s * 0.067;
+    const sc = sph(g, 1, '#fff8ec', ex, 1.22, 0.155, 12, 10, { surface: 'ceramic', mat: { roughness: 0.18, clearcoat: 0.6, envMapIntensity: 1.2 } });
+    sc.scale.set(0.038, 0.046, 0.019);
+    const iris = sph(g, 1, irisColor, ex, 1.218, 0.169, 12, 10, { surface: 'ceramic', mat: { roughness: 0.12, clearcoat: 0.8 } });
+    iris.scale.set(0.025, 0.031, 0.012);
+    const pupil = sph(g, 1, '#181412', ex, 1.218, 0.177, 10, 8, { surface: 'ceramic' });
+    pupil.scale.set(0.015, 0.02, 0.006);
+    // Mirror the catchlights so both eyes look the same way.
+    sph(g, 0.0085, '#ffffff', ex - s * 0.007, 1.23, 0.184, 10, 8, { ...PLACE_GLOW });
+    sph(g, 0.0045, '#ffffff', ex + s * 0.007, 1.211, 0.183, 8, 6, { ...PLACE_GLOW });
     // Upper lash line gives the eyes definition.
-    const lash = tube(g, [[s * 0.069 - 0.036, 1.242, 0.15], [s * 0.069, 1.256, 0.162], [s * 0.069 + 0.036, 1.244, 0.15]], 0.0065, INK, { surface: 'fabric' }, 10, 5);
-    void lash;
+    tube(g, [[ex - 0.033, 1.241, 0.157], [ex, 1.253, 0.169], [ex + 0.033, 1.243, 0.157]], 0.006, INK, { surface: 'fabric' }, 10, 5);
     // Eyebrows.
-    const brow = rbox(g, 0.064, 0.014, 0.025, 0.007, o.hair, s * 0.068, 1.282, 0.16, { surface: 'fabric' });
+    const brow = rbox(g, 0.06, 0.013, 0.024, 0.007, o.hair, ex, 1.281, 0.163, { surface: 'fabric' });
     brow.rotation.z = -s * 0.1;
     brow.rotation.y = s * 0.18;
     // Soft blush.
@@ -360,20 +364,20 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
     rbox(body, 0.34, 0.11, 0.21, 0.06, o.top, 0, 0.59, 0, { surface: 'fabric' });
   } else {
     rbox(body, 0.34, 0.16, 0.21, 0.075, o.top, 0, 0.56, 0, { surface: 'fabric' });
-    // Belt with brass buckle.
-    ring(body, 0.175, 0.015, o.shoes, 0, 0.65, 0, { surface: 'leather' }, 6, 20).scale.set(1, 0.62, 0.73);
-    rbox(body, 0.05, 0.046, 0.016, 0.01, '#d7b25c', 0, 0.65, 0.108, { surface: 'metal' });
-    rbox(body, 0.03, 0.026, 0.018, 0.007, o.shoes, 0, 0.65, 0.116, { surface: 'leather' });
+    // Belt sits around the outside of the torso with a proud brass buckle.
+    rbox(body, 0.388, 0.036, 0.244, 0.014, o.shoes, 0, 0.645, 0, { surface: 'leather' });
+    rbox(body, 0.05, 0.042, 0.016, 0.008, '#d7b25c', 0, 0.645, 0.129, { surface: 'metal' });
+    rbox(body, 0.028, 0.024, 0.012, 0.005, o.shoes, 0, 0.645, 0.139, { surface: 'leather' });
   }
 
-  // Torso: rounded knitwear with shoulder volume.
+  // Torso: rounded knitwear with softly tailored shoulder caps.
   const torso = rbox(body, 0.38, 0.44, 0.235, 0.11, o.top, 0, 0.78, 0, { surface: 'fabric' });
   torso.castShadow = true;
-  sph(body, 1, o.top, -0.172, 0.935, 0, 12, 8, { surface: 'fabric' }).scale.set(0.075, 0.075, 0.088);
-  sph(body, 1, o.top, 0.172, 0.935, 0, 12, 8, { surface: 'fabric' }).scale.set(0.075, 0.075, 0.088);
-  // Ribbed hem: sits flush under the jumper so it reads as knit trim, not a belt.
-  rbox(body, 0.374, 0.048, 0.23, 0.026, o.topDark, 0, 0.585, 0, { surface: 'fabric' });
-  for (let i = 0; i < 9; i++) rbox(body, 0.007, 0.036, 0.006, 0.002, o.topDark, -0.16 + i * 0.04, 0.585, 0.116, { surface: 'fabric' });
+  sph(body, 1, o.top, -0.168, 0.938, 0, 12, 8, { surface: 'fabric' }).scale.set(0.052, 0.062, 0.084);
+  sph(body, 1, o.top, 0.168, 0.938, 0, 12, 8, { surface: 'fabric' }).scale.set(0.052, 0.062, 0.084);
+  // Ribbed hem wraps the bottom edge of the jumper so it reads as knit trim.
+  rbox(body, 0.386, 0.048, 0.242, 0.02, o.topDark, 0, 0.58, 0, { surface: 'fabric' });
+  for (let i = 0; i < 9; i++) rbox(body, 0.007, 0.034, 0.006, 0.002, o.topDark, -0.16 + i * 0.04, 0.58, 0.123, { surface: 'fabric' });
 
   // Knit patterns: stripes on some sweaters, tiny dots on others.
   if (o.pattern === 'stripe') {
@@ -414,7 +418,10 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
     // Rounded bib tapers into the waist tie.
     rbox(body, 0.15, 0.15, 0.026, 0.045, apronCol, 0, 0.875, 0.123, { surface: 'fabric' });
     rbox(body, 0.185, 0.055, 0.03, 0.022, apronCol, 0, 0.655, 0.13, { surface: 'fabric' });
-    ring(body, 0.185, 0.017, apronCol, 0, 0.625, 0, { surface: 'fabric' }, 6, 20).scale.set(1, 0.62, 0.75);
+    ring(body, 0.208, 0.014, apronCol, 0, 0.628, 0, { surface: 'fabric' }, 6, 20).scale.set(1, 1, 0.72);
+    // Small tied bow at the back of the apron.
+    sph(body, 0.026, apronCol, 0, 0.632, -0.168, 10, 8, { surface: 'fabric' });
+    for (const s of [-1, 1]) rbox(body, 0.04, 0.09, 0.012, 0.01, apronCol, s * 0.028, 0.582, -0.168, { surface: 'fabric', rz: s * 0.22 });
     for (const s of [-1, 1]) {
       tube(body, [[s * 0.063, 0.955, 0.125], [s * 0.095, 1.02, 0.045], [s * 0.095, 0.98, -0.105]], 0.015, apronCol, { surface: 'fabric' }, 12, 6);
       sph(body, 0.017, '#d7b25c', s * 0.065, 0.945, 0.14, 10, 8, { surface: 'metal' });
@@ -452,12 +459,12 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
 
   // Shoulder tote bag.
   if (o.bag) {
-    tube(body, [[0.16, 0.98, 0.02], [0.235, 0.86, 0.06], [0.27, 0.7, 0.08], [0.27, 0.62, 0.08]], 0.018, '#a77b4d', { surface: 'fabric' }, 16, 6);
-    rbox(body, 0.11, 0.27, 0.3, 0.045, '#d8bd8c', 0.3, 0.49, 0.06, { surface: 'fabric' });
-    rbox(body, 0.115, 0.05, 0.305, 0.022, '#c2a371', 0.3, 0.6, 0.06, { surface: 'fabric' });
+    tube(body, [[0.155, 0.985, 0.02], [0.235, 0.865, 0.05], [0.285, 0.7, 0.055], [0.285, 0.62, 0.055]], 0.017, '#a77b4d', { surface: 'fabric' }, 16, 6);
+    rbox(body, 0.105, 0.245, 0.25, 0.04, '#d8bd8c', 0.305, 0.49, 0.025, { surface: 'fabric' });
+    rbox(body, 0.11, 0.05, 0.255, 0.02, '#c2a371', 0.305, 0.598, 0.025, { surface: 'fabric' });
     // Tiny leaf badge.
-    leaf(body, 0.095, 0.055, '#3e8279', 0.357, 0.47, 0.06, Math.PI / 2, 0, 0, { surface: 'fabric' }).rotation.x = -Math.PI / 2;
-    sph(body, 0.018, '#d7b25c', 0.357, 0.5, 0.06, 10, 8, { surface: 'metal' });
+    leaf(body, 0.095, 0.055, '#3e8279', 0.358, 0.475, 0.025, Math.PI / 2, 0, 0, { surface: 'fabric' }).rotation.x = -Math.PI / 2;
+    sph(body, 0.018, '#d7b25c', 0.358, 0.505, 0.025, 10, 8, { surface: 'metal' });
   }
 
   // Neck (added before the head so the collar tucks neatly under the chin).
@@ -466,8 +473,6 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
   // Arms with bent elbows, cuffs and softly shaped hands. Standing arms hang
   // closer to the sides so they swing naturally instead of reaching forward.
   for (const s of [-1, 1]) {
-    const shoulder = sph(body, 1, o.top, s * 0.172, 0.935, 0.0, 12, 10, { surface: 'fabric' });
-    shoulder.scale.set(0.075, 0.075, 0.088);
     const armHost = seated ? body : new THREE.Group();
     if (!seated) {
       armHost.name = s < 0 ? 'armL' : 'armR';
@@ -481,23 +486,23 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
           [s * 0.22, 0.69, 0.12],
         ]
       : [
-          [s * 0.18, 0.93, 0.0],
-          [s * 0.222, 0.855, 0.006],
-          [s * 0.238, 0.765, 0.02],
-          [s * 0.228, 0.685, 0.07],
+          [s * 0.178, 0.93, 0.0],
+          [s * 0.204, 0.86, 0.006],
+          [s * 0.216, 0.778, 0.02],
+          [s * 0.208, 0.7, 0.064],
         ];
-    const arm = tube(armHost, pts, 0.058, o.top, { surface: 'fabric' }, 20, 10);
+    const arm = tube(armHost, pts, seated ? 0.058 : 0.054, o.top, { surface: 'fabric' }, 20, 10);
     arm.castShadow = true;
     // Sleeve cuff.
     const cuff = cyl(
       armHost,
-      0.056,
-      0.05,
+      seated ? 0.056 : 0.052,
+      seated ? 0.05 : 0.047,
       0.05,
       o.topDark,
-      seated ? s * 0.22 : s * 0.228,
-      seated ? 0.69 : 0.685,
-      seated ? 0.122 : 0.072,
+      seated ? s * 0.22 : s * 0.208,
+      seated ? 0.69 : 0.693,
+      seated ? 0.122 : 0.068,
       16,
       { surface: 'fabric' },
     );
@@ -508,23 +513,23 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): vo
       armHost,
       1,
       o.skin,
-      seated ? s * 0.215 : s * 0.226,
-      seated ? 0.645 : 0.64,
-      seated ? 0.165 : 0.12,
+      seated ? s * 0.215 : s * 0.206,
+      seated ? 0.645 : 0.65,
+      seated ? 0.165 : 0.104,
       12,
       10,
       { surface: 'skin' },
     );
-    hand.scale.set(seated ? 0.045 : 0.038, seated ? 0.058 : 0.05, seated ? 0.05 : 0.044);
+    hand.scale.set(seated ? 0.045 : 0.036, seated ? 0.058 : 0.048, seated ? 0.05 : 0.042);
     hand.rotation.x = 0.4;
     const thumb = capsule(
       armHost,
       0.016,
       0.036,
       o.skin,
-      seated ? s * 0.182 : s * 0.192,
-      seated ? 0.647 : 0.643,
-      seated ? 0.195 : 0.15,
+      seated ? s * 0.182 : s * 0.177,
+      seated ? 0.647 : 0.649,
+      seated ? 0.195 : 0.132,
       { ...PoseThumb, surface: 'skin' },
       8,
     );
@@ -622,13 +627,6 @@ function buildRobotVisual(g: THREE.Group, kind: BotKind): void {
       hub.position.set(x, 0.088, z);
       const cap = attach(g, new THREE.CylinderGeometry(0.023, 0.023, 0.086, 16), '#d7b25c', { surface: 'metal', rz: Math.PI / 2 });
       cap.position.set(x, 0.088, z);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const bolt = attach(g, new THREE.CylinderGeometry(0.009, 0.009, 0.082, 8), '#e6d29b', { surface: 'metal', rz: Math.PI / 2 });
-        bolt.position.set(x, 0.088, z);
-        bolt.translateY(0); // keep transform deterministic
-        void a;
-      }
     }
   }
 
@@ -711,12 +709,11 @@ function buildRobotVisual(g: THREE.Group, kind: BotKind): void {
     ring(g, 0.13, 0.012, '#e8c22e', 0, 0.67, -0.11, { surface: 'paint' }, 6, 22);
     cyl(g, 0.064, 0.064, 0.04, '#d7b25c', 0, 0.93, -0.11, 18, { surface: 'metal' });
     sph(g, 0.03, '#d7b25c', 0, 0.965, -0.11, 12, 8, { surface: 'metal' });
-    // Hose loops from the tank to the wand.
-    tube(g, [[-0.12, 0.64, -0.1], [-0.245, 0.55, -0.08], [-0.29, 0.42, 0.0], [-0.27, 0.3, 0.08], [-0.2, 0.3, 0.14]], 0.022, '#3f6f68', { surface: 'paint' }, 22, 8);
-    // Watering wand in the right claw.
-    tube(g, [[0.23, 0.34, 0.25], [0.3, 0.45, 0.29], [0.37, 0.55, 0.3], [0.43, 0.63, 0.29]], 0.022, '#3f6f68', { surface: 'paint' }, 18, 8);
+    // Hose runs from the tank, around the base and into the right claw so it meets the wand.
+    tube(g, [[-0.12, 0.64, -0.1], [-0.27, 0.52, -0.02], [-0.3, 0.24, 0.06], [-0.14, 0.16, 0.22], [0.08, 0.17, 0.27], [0.215, 0.31, 0.285]], 0.02, '#3f6f68', { surface: 'paint' }, 24, 8);
+    // Watering wand held in the right claw.
+    tube(g, [[0.215, 0.33, 0.29], [0.3, 0.45, 0.29], [0.37, 0.55, 0.3], [0.43, 0.63, 0.29]], 0.022, '#3f6f68', { surface: 'paint' }, 18, 8);
     lathe(g, [[0.001, 0], [0.04, 0.01], [0.09, 0.09], [0.095, 0.1], [0.075, 0.1], [0.03, 0.03], [0.001, 0.025]], '#6fc3b6', 0.43, 0.63, 0.29, 18, { surface: 'paint' }).rotation.z = -0.8;
-    for (let i = 0; i < 3; i++) sph(g, 0.015, '#8fd9ea', 0.5 + i * 0.025, 0.63 - i * 0.045, 0.29, 8, 6, { surface: 'paint', mat: { emissive: 0x3f8fa0, emissiveIntensity: 0.4 } });
     // Leaf emblem.
     leaf(g, 0.1, 0.06, '#5f9d5e', -0.03, 0.29, 0.242, Math.PI / 2, 0.5, 0, { surface: 'fabric' }).rotation.x = -0.2;
     sph(g, 0.016, '#e8c22e', 0.0, 0.3, 0.247, 10, 8, { surface: 'paint' });

@@ -19,6 +19,7 @@ import {
 import { createHdriEnvironment, type HdriEnvironment } from './environment';
 import { bakeStatic, box as kbox, capsule, cyl as kcyl, lathe, leaf, rbox, ring, sph, torus, tube, type Place } from './modelKit';
 import { PostFX } from './postfx';
+import { MINI_FOCUS, Minigame3D, type Mini3DKind, type Mini3DOptions } from './minigames3d';
 import {
   asphaltMaterial,
   contactShadowMaterial,
@@ -203,6 +204,8 @@ export class World {
   private focusHoverKey = '';
   private focusHoverAt = 0;
   private focusHoverCache: WorldHit | null = null;
+  private mini: Minigame3D | null = null;
+  private miniUid: string | null = null;
   private pointerNdc = new THREE.Vector2();
   private payPlaneCache = new Map<string, THREE.PlaneGeometry>();
   private rackSig = '';
@@ -370,6 +373,11 @@ export class World {
     this.focusHoverCache = null;
     this.focusHoverKey = '';
     this.focusPointer.active = false;
+    if (this.mini) {
+      this.mini.destroy();
+      this.mini = null;
+      this.miniUid = null;
+    }
     this.payDrawer = null;
     this.payDrawerSeen = false;
     this.sync(true);
@@ -380,6 +388,11 @@ export class World {
   setMode(mode: WorldMode): void {
     this.mode = mode;
     if (mode !== 'play') {
+      if (this.mini) {
+        this.mini.destroy();
+        this.mini = null;
+        this.miniUid = null;
+      }
       this.focusUid = null;
       this.focusPose = null;
       this.focusBlend = 0;
@@ -932,8 +945,8 @@ export class World {
       g.add(tg);
       this.addContactShadow(g, tx, 0.008, tz, 0.56, 0.5);
     };
-    cafeTable(5.45, 4.12, '#f0e4cc', '#3e8279');
-    cafeTable(7.95, 4.12, '#3e8279', '#f0e4cc');
+    cafeTable(5.45, 4.35, '#f0e4cc', '#3e8279');
+    cafeTable(7.95, 4.35, '#3e8279', '#f0e4cc');
 
     // --- Upgraded park benches at the far ends of the pavement ---
     for (const bx of [-7.45, 11.35]) {
@@ -975,7 +988,7 @@ export class World {
     fenceRun(-2.7, -3.65, -2.7, -7.5);
     fenceRun(3.7, -3.65, 3.7, -7.5);
     fenceRun(-2.7, -7.5, 3.7, -7.5);
-    fenceRun(4.1, 2.75, 4.1, 0.2); // keeps the café corner feeling enclosed without blocking the pavement
+    fenceRun(7.35, 2.75, 7.35, 0.5); // keeps the café corner feeling enclosed without blocking the pavement
     fenceRun(10.9, -1.2, 10.9, -6.2);
     fenceRun(10.9, -6.2, 4.1, -6.2);
 
@@ -1920,6 +1933,47 @@ export class World {
     bakeStatic(ceilings);
   }
 
+  /** Second shopfront bay that appears on the wall when the shop expands east. */
+  private dressExpansionFront(parent: THREE.Group): void {
+    const WOODP: Place = { surface: 'wood' };
+    const PAINP: Place = { surface: 'paint' };
+    const GLASSP: Place = { surface: 'ceramic', mat: { roughness: 0.16, clearcoat: 0.8, clearcoatRoughness: 0.12, envMapIntensity: 1.2 } };
+    const FOLP: Place = { surface: 'foliage' };
+    const z = 3.165;
+    const cx = 5.52;
+    // Window glass, oak frame, sill and mullions.
+    rbox(parent, 1.32, 1.16, 0.03, 0.01, '#5f838a', cx, 1.7, z, GLASSP);
+    rbox(parent, 1.56, 0.11, 0.1, 0.02, '#b9824f', cx, 2.33, z + 0.02, WOODP);
+    rbox(parent, 1.56, 0.11, 0.1, 0.02, '#b9824f', cx, 1.07, z + 0.02, WOODP);
+    for (const sx of [-0.725, 0.725]) rbox(parent, 0.11, 1.37, 0.1, 0.02, '#b9824f', cx + sx, 1.7, z + 0.02, WOODP);
+    rbox(parent, 0.05, 1.16, 0.06, 0.012, '#b9824f', cx, 1.7, z + 0.04, WOODP);
+    rbox(parent, 1.32, 0.05, 0.06, 0.012, '#b9824f', cx, 1.7, z + 0.04, WOODP);
+    rbox(parent, 1.7, 0.07, 0.22, 0.02, '#9c6d3e', cx, 0.985, z + 0.09, WOODP);
+    // Painted shutters with horizontal battens.
+    for (const sx of [-0.97, 0.97]) {
+      rbox(parent, 0.3, 1.34, 0.05, 0.02, '#2e6b63', cx + sx, 1.7, z + 0.035, PAINP);
+      for (const by of [1.22, 1.7, 2.18]) rbox(parent, 0.26, 0.06, 0.024, 0.008, '#79aaa1', cx + sx, by, z + 0.068, PAINP);
+    }
+    // Timber flower box with leafy greens and blooms.
+    rbox(parent, 1.52, 0.2, 0.22, 0.03, '#7a5335', cx, 0.84, z + 0.13, WOODP);
+    rbox(parent, 1.44, 0.05, 0.26, 0.02, '#3d6f66', cx, 0.955, z + 0.13, PAINP);
+    for (const bx of [cx - 0.55, cx + 0.55]) rbox(parent, 0.07, 0.18, 0.16, 0.02, '#6b432b', bx, 0.68, z + 0.09, WOODP);
+    const bloomCols = ['#d98a86', '#e8c14c', '#f5efe0', '#b58bd1', '#e19555', '#f2b7b2'];
+    for (let i = 0; i < 9; i++) {
+      const fx = cx - 0.66 + i * 0.165;
+      leaf(parent, 0.22, 0.1, i % 2 ? '#5f8a58' : '#739c64', fx, 1.0, z + 0.15, i * 1.3, 0.45, 0.7, FOLP);
+      leaf(parent, 0.17, 0.08, i % 2 ? '#739c64' : '#4f7b4a', fx + 0.05, 0.985, z + 0.2, i * 1.9 + 0.7, 0.6, 1.0, FOLP);
+      const col = bloomCols[i % bloomCols.length]!;
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        const pet = sph(parent, 1, col, fx + Math.cos(a) * 0.03, 1.06 + (i % 2) * 0.025, z + 0.18 + Math.sin(a) * 0.03, 8, 5, FOLP);
+        pet.scale.set(0.032, 0.014, 0.05);
+        pet.rotation.y = Math.PI / 2 - a;
+      }
+      sph(parent, 0.024, '#e8b84a', fx, 1.072 + (i % 2) * 0.025, z + 0.18, 8, 5, FOLP).scale.y = 0.7;
+    }
+  }
+
   private buildRooms(): void {
     this.disposeGroup(this.roomGroup);
     this.disposeGroup(this.wallsRoot);
@@ -2233,6 +2287,7 @@ export class World {
     }
 
     this.dressRoom(this.wallsRoot, this.ceilingGroup, W, backOwned);
+    if (expanded) this.dressExpansionFront(this.roomGroup);
 
     this.scene.add(this.wallsRoot);
     this.scene.add(this.roomGroup);
@@ -2512,6 +2567,100 @@ export class World {
     this.focusHoverCache = null;
     this.focusPointer.active = false;
     this.canvas.style.cursor = 'default';
+  }
+
+  // ------------------------------------------------------------------
+  // First-person station minigames
+  // ------------------------------------------------------------------
+
+  startMini(kind: Mini3DKind, stationUid: string, opts: Omit<Mini3DOptions, 'steady'>): boolean {
+    const item = this.core.itemByUid(stationUid);
+    const visual = this.itemVisuals.get(stationUid);
+    if (!item || !visual) return false;
+    const pose = this.miniFocusPose(item, kind);
+    if (!pose) return false;
+    if (this.mini) {
+      this.mini.destroy();
+      this.mini = null;
+    }
+    this.endPaymentFocus();
+    const { w, d } = footprintSize(item.type, item.rot as 0 | 1 | 2 | 3);
+    const cw = cellWorld(item.room, item.x + (w - 1) / 2, item.z + (d - 1) / 2);
+    const yaw = -item.rot * (Math.PI / 2);
+    this.mini = new Minigame3D(
+      this.scene,
+      this.camera,
+      this.canvas,
+      visual.group,
+      kind,
+      { x: cw.x, z: cw.z, yaw },
+      { ...opts, steady: !!this.core.state.upgrades.steadyHands },
+    );
+    this.miniUid = stationUid;
+    this.focusUid = stationUid;
+    this.focusPose = pose;
+    this.focusHoverKey = '';
+    this.focusHoverCache = null;
+    this.focusPointer.active = false;
+    this.keys.clear();
+    this.exitLock();
+    this.canvas.style.cursor = 'default';
+    this.invalidateAim();
+    return true;
+  }
+
+  cancelMini(): void {
+    if (this.mini) {
+      this.mini.destroy();
+      this.mini = null;
+    }
+    this.miniUid = null;
+    this.endPaymentFocus();
+  }
+
+  isMiniActive(): boolean {
+    return this.mini !== null;
+  }
+
+  miniKey(code: string, down: boolean, repeat: boolean): void {
+    if (this.mini) this.mini.key(code, down, repeat);
+  }
+
+  private miniFocusPose(
+    item: { room: RoomId; x: number; z: number; rot: number; type: ItemType },
+    kind: Mini3DKind,
+  ): { pos: THREE.Vector3; yaw: number; pitch: number } | null {
+    const f = MINI_FOCUS[kind];
+    const look = this.itemLocalToWorld(item, f.look[0], f.look[1], f.look[2]);
+    const offX = f.cam[0] - f.look[0];
+    const offY = f.cam[1] - f.look[1];
+    const offZ = Math.abs(f.cam[2] - f.look[2]);
+    // Prefer the station's front (-z); if that side is a wall or blocked, frame from +z.
+    for (const side of [-1, 1]) {
+      for (const k of [1, 0.8, 0.62]) {
+        const cam = this.itemLocalToWorld(
+          item,
+          f.look[0] + offX * k,
+          f.look[1] + offY * k,
+          f.look[2] + side * offZ * k,
+        );
+        if (!this.canStand(cam.x, cam.z)) continue;
+        const dx = look.x - cam.x;
+        const dy = look.y - cam.y;
+        const dz = look.z - cam.z;
+        const h = Math.hypot(dx, dz);
+        if (h < 1e-4) continue;
+        return { pos: cam, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, h) };
+      }
+    }
+    // Last resort: use the front framing even if it lands near a wall.
+    const cam = this.itemLocalToWorld(item, f.cam[0], f.cam[1], f.cam[2]);
+    const dx = look.x - cam.x;
+    const dy = look.y - cam.y;
+    const dz = look.z - cam.z;
+    const h = Math.hypot(dx, dz);
+    if (h < 1e-4) return null;
+    return { pos: cam, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, h) };
   }
 
   private cashierFocusPose(item: { room: RoomId; x: number; z: number; rot: number; type: ItemType }): { pos: THREE.Vector3; yaw: number; pitch: number } | null {
@@ -3954,6 +4103,10 @@ export class World {
   }
 
   private getFocusHit(): WorldHit | null {
+    if (this.mini) {
+      this.canvas.style.cursor = 'pointer';
+      return null;
+    }
     if (!this.focusPointer.active) {
       this.canvas.style.cursor = 'default';
       return null;
@@ -4072,7 +4225,8 @@ export class World {
       if (this.focusUid) {
         if (e.button === 0) {
           this.updateFocusPointer(e.clientX, e.clientY);
-          this.handlers.onInteract();
+          if (this.mini) this.mini.pointerDown(e.clientX, e.clientY);
+          else this.handlers.onInteract();
         }
         return;
       }
@@ -4118,6 +4272,7 @@ export class World {
       if (this.mode !== 'play' || !this.inputEnabled) return;
       if (this.focusUid) {
         this.updateFocusPointer(e.clientX, e.clientY);
+        if (this.mini) this.mini.pointerMove(e.clientX, e.clientY);
         return;
       }
       if (this.locked) {
@@ -4154,6 +4309,11 @@ export class World {
     c.addEventListener('pointercancel', () => {
       this.dragging = null;
     });
+    const endMiniPointer = () => {
+      if (this.mini) this.mini.pointerUp();
+    };
+    window.addEventListener('pointerup', endMiniPointer);
+    window.addEventListener('pointercancel', endMiniPointer);
 
     c.addEventListener(
       'wheel',
@@ -4245,6 +4405,7 @@ export class World {
     } else {
       this.applyPlayerCamera();
       activeCamera = this.camera;
+      if (this.mini) this.mini.update(d);
     }
     // Shadow maps only move when customers or bots move; half-rate updates look the same and cost less.
     this.shadowTick += 1;

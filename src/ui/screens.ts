@@ -2,9 +2,8 @@ import { Button, FullRow, MenuList, Overlay, Slider, StockList, Tabs, Toggle, To
 import type { MenuItem, StockRow } from './components';
 import { copy, money, signedMoney, wordForPoints } from './copy';
 import { tasteIconSvg } from './icons';
-import type { DaySummary, IngredientId, PrepKind, UpgradeId } from '../game/types';
+import type { DaySummary, IngredientId, MiniKind, PrepKind, UpgradeId } from '../game/types';
 import { INGREDIENTS } from '../game/config';
-import type { MiniKind } from './minigames';
 
 // ---------------------------------------------------------------------------
 // Title, pause, how to play
@@ -676,10 +675,10 @@ export function minigameScreen(game: MiniKind, ingredientName: string): string {
     heading = copy.brewGame.title;
     instruction = copy.brewGame.instruction;
   }
-  const html = `<div class="panel mg-panel"><h2>${heading}</h2><div class="mg-instruction">${instruction}</div><div id="mg-stage" class="mg-stage"></div><div class="actions-row">${Button(
+  const html = `<div class="mg-hud"><div class="mg-hud-head"><span class="mg-hud-title">${heading}</span><span class="mg-hud-inst">${instruction}</span></div><div class="mg-hud-status" id="mg-status"></div><div class="mg-hud-actions">${Button(
     { label: copy.minigames.cancel, action: 'mg-cancel' },
   )}</div></div>`;
-  return Overlay({ cls: 'is-quick', label: heading, html });
+  return Overlay({ cls: 'is-hud', label: heading, html });
 }
 
 // ---------------------------------------------------------------------------

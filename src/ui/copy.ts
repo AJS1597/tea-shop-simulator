@@ -649,7 +649,7 @@ export const copy = {
     },
     grind: {
       title: (name: string) => `Grind ${name}`,
-      instruction: 'Hold the mouse button and circle inside the ring.',
+      instruction: 'Hold the mouse button and circle along the ring.',
       keys: 'Or hold Space to grind steadily.',
       count: (n: number) => `Ground portions: ${n}`,
       progress: 'Grinding',

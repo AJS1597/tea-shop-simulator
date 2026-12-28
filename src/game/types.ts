@@ -21,6 +21,7 @@ export type PackId =
   | 'vanillaCalm';
 
 export type PrepKind = 'chop' | 'grind' | 'press';
+export type MiniKind = PrepKind | 'brew';
 
 export type ItemType =
   | 'cashier'

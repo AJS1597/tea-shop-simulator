@@ -89,6 +89,48 @@ function screenPlane(parent: THREE.Object3D, tex: THREE.Texture, w: number, h: n
   return m;
 }
 
+/**
+ * Forged chef's knife laid flat: one continuous piece from bolster to blade tip.
+ * Group origin sits at the heel on the resting surface, blade pointing +X.
+ */
+export function makeChefKnife(opts: { keep?: boolean } = {}): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'chef-knife';
+  const steel = pbrMaterial('#ccd3d5', { surface: 'metal', metalness: 0.92, roughness: 0.2, envMapIntensity: 1.5 });
+  const shape = new THREE.Shape();
+  shape.moveTo(0.006, 0.027);
+  shape.lineTo(0.236, 0.029);
+  shape.quadraticCurveTo(0.292, 0.025, 0.33, -0.005);
+  shape.quadraticCurveTo(0.252, -0.025, 0.118, -0.035);
+  shape.quadraticCurveTo(0.042, -0.038, 0.006, -0.031);
+  shape.closePath();
+  const bladeGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.0055,
+    bevelEnabled: true,
+    bevelThickness: 0.0012,
+    bevelSize: 0.0012,
+    bevelSegments: 1,
+    curveSegments: 10,
+  });
+  bladeGeo.rotateX(-Math.PI / 2);
+  const blade = new THREE.Mesh(bladeGeo, steel);
+  blade.position.y = 0.0018;
+  blade.castShadow = true;
+  g.add(blade);
+  rbox(g, 0.145, 0.03, 0.036, 0.011, WALNUT_D, -0.073, 0.0165, 0.001, { surface: 'wood' });
+  rbox(g, 0.026, 0.034, 0.05, 0.008, '#aab2b5', 0.004, 0.018, 0, { surface: 'metal' });
+  for (const x of [-0.032, -0.076, -0.12]) {
+    const rivet = sph(g, 0.006, BRASS, x, 0.0315, 0.001, 8, 6, { surface: 'metal' });
+    rivet.scale.z = 0.6;
+  }
+  if (opts.keep) {
+    g.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.userData.keepSeparate = true;
+    });
+  }
+  return g;
+}
+
 function addCup(
   parent: THREE.Object3D,
   x: number,
@@ -595,9 +637,10 @@ function buildBooth(g: THREE.Group): void {
   // Small banker lamp with a glowing shade.
   const lamp = new THREE.Group();
   lamp.position.set(-0.36, 0.797, -0.22);
-  lathe(lamp, [[0.001, 0], [0.085, 0], [0.07, 0.022], [0.02, 0.04], [0.016, 0.25], [0.001, 0.25]], BRASS, 0, 0, 0, 16, M);
+  lathe(lamp, [[0.001, 0], [0.085, 0], [0.07, 0.022], [0.02, 0.04], [0.016, 0.25], [0.014, 0.285], [0.001, 0.29]], BRASS, 0, 0, 0, 16, M);
   rbox(lamp, 0.18, 0.085, 0.12, 0.035, '#f0cd86', 0, 0.31, 0, { ...P, mat: { emissive: 0x8a5a22, emissiveIntensity: 0.8, roughness: 0.7 } });
-  rbox(lamp, 0.16, 0.06, 0.115, 0.028, TEAL, 0, 0.325, 0, { ...P, mat: { emissive: 0x2e6b63, emissiveIntensity: 0.25 } });
+  rbox(lamp, 0.188, 0.018, 0.128, 0.008, TEAL, 0, 0.272, 0, { ...P, mat: { emissive: 0x2e6b63, emissiveIntensity: 0.25 } });
+  rbox(lamp, 0.188, 0.014, 0.128, 0.006, BRASS, 0, 0.35, 0, M);
   g.add(lamp);
 }
 
@@ -627,38 +670,43 @@ function buildChopping(g: THREE.Group): void {
   g.add(blobShadow(0.95, 0.95, 0.63));
   cartBase(g, 0.88);
   sph(g, 0.026, BRASS, 0, 0.53, 0.42, 12, 10, M);
-  // Thick butcher block, cutting board, folded towel.
-  rbox(g, 0.64, 0.05, 0.46, 0.018, OAK_L, 0, 0.9, 0.05, W);
-  rbox(g, 0.66, 0.012, 0.48, 0.006, '#d8b383', 0, 0.928, 0.05, W);
-  rbox(g, 0.22, 0.025, 0.3, 0.012, TEAL_L, -0.31, 0.888, 0.13, { ...F, ry: 0.12 });
-  rbox(g, 0.22, 0.025, 0.3, 0.012, '#f1e5cd', -0.31, 0.913, 0.13, { ...F, ry: 0.12 });
-  // Chef knife: forged blade and riveted handle.
-  const blade = rbox(g, 0.29, 0.012, 0.065, 0.004, '#cfd5d6', 0.1, 0.947, 0.0, { ...M, mat: { metalness: 0.95, roughness: 0.16, envMapIntensity: 1.5 }, ry: 0.25 });
-  blade.scale.z = 0.7;
-  rbox(g, 0.14, 0.03, 0.036, 0.012, WALNUT_D, -0.11, 0.95, -0.034, { ...W, ry: 0.25 });
-  for (const x of [-0.07, -0.14]) sph(g, 0.009, BRASS, x, 0.966, -0.004 - (x + 0.1) * 0.25, 8, 6, M);
-  // Chopped greens and citrus on the board.
+  const top = 0.8725;
+  // Folded tea towel on the left of the counter, clear of the board.
+  rbox(g, 0.21, 0.024, 0.28, 0.012, TEAL_L, -0.34, top + 0.012, 0.23, { ...F, ry: 0.14 });
+  rbox(g, 0.2, 0.022, 0.27, 0.012, '#f1e5cd', -0.34, top + 0.035, 0.23, { ...F, ry: 0.14 });
+  // Butcher block with a lighter cutting board.
+  rbox(g, 0.57, 0.05, 0.42, 0.018, OAK_L, 0.12, 0.9, 0.07, W);
+  rbox(g, 0.55, 0.012, 0.4, 0.006, '#d8b383', 0.12, 0.928, 0.07, W);
+  // Chef knife: one forged piece lying flat, kept separate so the chop game can lift it.
+  const knife = makeChefKnife({ keep: true });
+  knife.position.set(0.02, 0.936, -0.055);
+  knife.rotation.y = 0.22;
+  g.add(knife);
+  // Chopped greens and citrus on the front-right of the board.
   const pieces: [number, number, number, number, string][] = [
-    [0.1, 0.948, 0.12, 0.042, '#6f9b48'],
-    [0.16, 0.948, 0.09, 0.035, '#82ad58'],
-    [0.05, 0.948, 0.1, 0.03, '#e6bd55'],
-    [0.2, 0.948, 0.14, 0.03, '#d9a13d'],
-    [0.13, 0.95, 0.15, 0.032, '#5f8a47'],
+    [0.1, 0.946, 0.15, 0.042, '#6f9b48'],
+    [0.17, 0.946, 0.12, 0.035, '#82ad58'],
+    [0.07, 0.946, 0.2, 0.03, '#e6bd55'],
+    [0.22, 0.948, 0.2, 0.03, '#d9a13d'],
+    [0.15, 0.948, 0.22, 0.032, '#5f8a47'],
   ];
   for (const [x, y, z, r, c] of pieces) {
     rbox(g, r * 1.5, r, r * 1.3, 0.008, c, x, y, z, { ...P, ry: x * 12, surface: 'foliage' });
   }
-  // Ceramic bowl of whole ingredients.
-  lathe(g, [[0.001, 0], [0.085, 0], [0.13, 0.03], [0.17, 0.11], [0.172, 0.12], [0.155, 0.12], [0.115, 0.04], [0.001, 0.025]], TEAL, -0.25, 0.873, -0.14, 22, { ...C, mat: { roughness: 0.24, clearcoat: 0.5 } });
-  sph(g, 0.06, '#7da05b', -0.29, 0.98, -0.14, 12, 8, { surface: 'foliage' });
-  sph(g, 0.055, '#e6bd55', -0.22, 0.975, -0.11, 12, 8, { surface: 'foliage' });
-  sph(g, 0.05, '#d98a3d', -0.24, 0.97, -0.19, 12, 8, { surface: 'foliage' });
-  // Crock of fresh herb sprigs on the counter, in front of the board.
-  lathe(g, [[0.001, 0], [0.05, 0], [0.064, 0.018], [0.07, 0.105], [0.06, 0.125], [0.05, 0.125], [0.046, 0.105], [0.001, 0.095]], TEAL, 0.3, 0.934, 0.27, 18, { ...C, mat: { roughness: 0.3, clearcoat: 0.4 } });
-  ring(g, 0.064, 0.008, BRASS, 0.3, 1.05, 0.27, M, 5, 18);
+  // Ceramic bowl of whole ingredients at the back-left of the counter.
+  lathe(g, [[0.001, 0], [0.085, 0], [0.13, 0.03], [0.17, 0.11], [0.172, 0.12], [0.155, 0.12], [0.115, 0.04], [0.001, 0.025]], TEAL, -0.29, top, -0.25, 22, { ...C, mat: { roughness: 0.24, clearcoat: 0.5 } });
+  sph(g, 0.06, '#7da05b', -0.33, top + 0.1, -0.25, 12, 8, { surface: 'foliage' });
+  sph(g, 0.055, '#e6bd55', -0.25, top + 0.095, -0.22, 12, 8, { surface: 'foliage' });
+  sph(g, 0.05, '#d98a3d', -0.27, top + 0.09, -0.3, 12, 8, { surface: 'foliage' });
+  // Crock of fresh herb sprigs on the counter, to the right of the board.
+  lathe(g, [[0.001, 0], [0.05, 0], [0.064, 0.018], [0.07, 0.105], [0.06, 0.125], [0.05, 0.125], [0.046, 0.105], [0.001, 0.095]], TEAL, 0.38, top, 0.36, 18, { ...C, mat: { roughness: 0.3, clearcoat: 0.4 } });
+  ring(g, 0.064, 0.007, BRASS, 0.38, top + 0.118, 0.36, M, 5, 18);
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * 1.6 - 0.8;
-    leaf(g, 0.2, 0.085, i % 2 ? '#5f8a58' : '#739c64', 0.3 + Math.sin(a) * 0.03, 1.13, 0.27 + Math.cos(a) * 0.02, a, 0.7, 0.15, { surface: 'foliage' });
+    const a = -0.85 + i * 0.42;
+    const lx = 0.38 + Math.sin(a) * 0.06;
+    const lz = 0.36 + Math.cos(a) * 0.03;
+    tube(g, [[0.38, top + 0.1, 0.36], [0.38 + Math.sin(a) * 0.03, 1.03, 0.36 + Math.cos(a) * 0.02], [lx, 1.09, lz]], 0.006, '#5f8a58', { surface: 'foliage' }, 8, 4);
+    leaf(g, 0.2, 0.085, i % 2 ? '#5f8a58' : '#739c64', lx, 1.09, lz, a, 0.62, 0.12, { surface: 'foliage' });
   }
 }
 
@@ -671,10 +719,14 @@ function buildGrinder(g: THREE.Group): void {
   sph(g, 0.026, BRASS, 0.29, 0.9, 0.34, 12, 10, M);
   // Stone mortar and pestle.
   lathe(g, [[0.001, 0], [0.13, 0], [0.155, 0.03], [0.17, 0.13], [0.166, 0.21], [0.14, 0.23], [0.13, 0.22], [0.135, 0.1], [0.1, 0.06], [0.001, 0.055]], '#8e8c84', -0.12, 0.927, 0.02, 26, { surface: 'concrete', mat: { roughness: 0.6 } });
-  ring(g, 0.162, 0.012, '#74736d', -0.12, 0.14, 0.02, { surface: 'concrete' }, 6, 26);
-  const pestle = capsule(g, 0.045, 0.32, '#a7a49a', 0.0, 1.12, 0.02, { surface: 'concrete' }, 12);
-  pestle.rotation.z = -0.52;
-  pestle.rotation.x = 0.25;
+  ring(g, 0.162, 0.012, '#74736d', -0.12, 1.147, 0.02, { surface: 'concrete' }, 6, 26);
+  // Pestle pivot sits at the spice mound so the grind game can swirl it in the mortar.
+  const pestleGrp = new THREE.Group();
+  pestleGrp.name = 'pestle';
+  pestleGrp.position.set(-0.12, 1.035, 0.02);
+  const pestle = capsule(pestleGrp, 0.045, 0.32, '#a7a49a', 0.09, 0.16, 0, { surface: 'concrete', keep: true }, 12);
+  pestle.rotation.z = -0.5;
+  g.add(pestleGrp);
   // Ground spice mound in mortar.
   sph(g, 0.075, '#6b4a30', -0.12, 1.03, 0.02, 12, 8, { surface: 'ground' });
   // Spice jars with wooden lids.
@@ -686,7 +738,7 @@ function buildGrinder(g: THREE.Group): void {
   }
   // Brass scale with a small bowl of cinnamon sticks.
   rbox(g, 0.2, 0.055, 0.16, 0.02, BRASS, -0.22, 0.94, 0.22, M);
-  for (const x of [-0.28, -0.16]) cyl(g, 0.024, 0.024, 0.024, '#e9dfbf', x, 1.085, 0.2, 14, C);
+  for (const x of [-0.28, -0.16]) cyl(g, 0.024, 0.024, 0.14, '#e9dfbf', x, 1.0375, 0.2, 14, C);
   rbox(g, 0.021, 0.032, 0.255, 0.009, '#8d5535', -0.28, 1.112, 0.2, { ...W, rx: 0.04, rz: 0.08 });
   rbox(g, 0.021, 0.032, 0.23, 0.009, '#a5653d', -0.22, 1.11, 0.19, { ...W, rx: -0.05, rz: -0.1 });
   rbox(g, 0.11, 0.035, 0.11, 0.012, '#9a5a34', 0.24, 0.94, 0.22, { ...W, ry: 0.4 });
@@ -712,15 +764,18 @@ function buildPress(g: THREE.Group): void {
   rbox(pr, 0.075, 0.55, 0.095, 0.024, IRON, -0.185, 0.34, -0.055, { ...P, mat: { roughness: 0.36 } });
   cyl(pr, 0.07, 0.07, 0.12, BRASS, -0.185, 0.37, -0.055, 18, { ...M, rz: Math.PI / 2 });
   sph(pr, 0.065, BRASS, -0.185, 0.64, -0.055, 12, 8, M);
-  // Lever arm with wooden grip.
+  // Lever arm with wooden grip, mounted on the press column and kept separate for the press game.
   const arm = new THREE.Group();
+  arm.name = 'lever';
   arm.position.set(-0.185, 0.64, -0.055);
-  arm.rotation.z = -0.28;
+  arm.rotation.z = 0.42;
   rbox(arm, 0.62, 0.055, 0.075, 0.02, IRON, 0.24, 0, 0, { ...P, mat: { roughness: 0.36 } });
-  capsule(arm, 0.045, 0.22, WALNUT_D, 0.56, 0, 0, { ...W, rz: Math.PI / 2 }, 12);
-  torus(arm, 0.09, 0.017, STEEL, -0.18, 0.0, 0.13, M, 6, 20);
+  capsule(arm, 0.045, 0.22, WALNUT_D, 0.56, 0, 0, { ...W, rz: Math.PI / 2, keep: true }, 12);
+  for (const c of arm.children) {
+    if (c instanceof THREE.Mesh) c.userData.keepSeparate = true;
+  }
+  pr.add(arm);
   g.add(pr);
-  g.add(arm);
   // Glass jug of fresh juice, lemons and a cup.
   lathe(g, [[0.001, 0], [0.09, 0], [0.115, 0.03], [0.125, 0.14], [0.1, 0.24], [0.065, 0.27], [0.075, 0.3], [0.062, 0.3], [0.055, 0.26], [0.105, 0.14], [0.09, 0.03], [0.001, 0.03]], glassMaterial(), 0.3, 0.9, 0.02, 20, { noShadow: true, renderOrder: 1, keep: true });
   lathe(g, [[0.001, 0.025], [0.08, 0.025], [0.108, 0.05], [0.116, 0.15], [0.09, 0.17], [0.001, 0.17]], '#f0c84a', 0.3, 0.9, 0.02, 20, { ...P, mat: { roughness: 0.14, clearcoat: 0.7, clearcoatRoughness: 0.08, envMapIntensity: 1.3 } });
@@ -869,21 +924,21 @@ function buildStorage(g: THREE.Group): void {
   for (const x of [-0.35, 0, 0.35]) rbox(lid, 0.07, 0.055, 0.82, 0.014, WALNUT, x, 0.01, 0.41, W);
   for (const x of [-0.36, 0.36]) rbox(lid, 0.09, 0.04, 0.09, 0.012, BRASS, x, 0.035, 0.03, M);
   c.add(lid);
-  // Fill: burlap sacks, produce and jars resting on the sack mound.
-  lathe(c, [[0.001, 0.2], [0.2, 0.2], [0.24, 0.3], [0.245, 0.55], [0.2, 0.66], [0.12, 0.7], [0.15, 0.76], [0.1, 0.78], [0.001, 0.72]], '#b89a6d', -0.14, 0, -0.1, 20, { ...F, sx: 1, sy: 1, sz: 1 });
-  ring(c, 0.1, 0.018, '#8a6d46', -0.14, 0.73, -0.1, F, 6, 18);
-  // Second sack fills the right side up to the rim so the jar and fruit sit on it.
-  rbox(c, 0.68, 0.58, 0.68, 0.04, '#b89a6d', 0, 0.36, 0, F);
-  rbox(c, 0.64, 0.06, 0.64, 0.03, '#c4a77a', 0, 0.645, 0, F);
+  // Fill: two plump burlap sacks with produce and a jar resting on them.
+  lathe(c, [[0.001, 0.09], [0.24, 0.09], [0.3, 0.14], [0.315, 0.3], [0.3, 0.44], [0.24, 0.53], [0.15, 0.57], [0.07, 0.585], [0.001, 0.58]], '#b89a6d', -0.05, 0, -0.08, 20, F);
+  ring(c, 0.2, 0.014, '#8a6d46', -0.05, 0.43, -0.08, F, 6, 20).scale.set(1, 1, 1.32);
+  lathe(c, [[0.001, 0.09], [0.17, 0.09], [0.22, 0.14], [0.23, 0.28], [0.22, 0.4], [0.18, 0.47], [0.11, 0.51], [0.06, 0.525], [0.001, 0.52]], '#c2a578', 0.16, 0, 0.15, 18, F);
+  ring(c, 0.15, 0.012, '#9b7c52', 0.16, 0.39, 0.15, F, 6, 18);
   for (const [x, y, z, r, col] of [
-    [0.14, 0.735, 0.12, 0.085, '#7da05b'],
-    [0.27, 0.72, -0.02, 0.07, '#8aab5e'],
-    [0.05, 0.72, -0.13, 0.07, '#e6bd55'],
-    [0.2, 0.8, 0.11, 0.06, '#e8c22e'],
+    [-0.16, 0.6, 0.04, 0.072, '#7da05b'],
+    [-0.04, 0.62, -0.05, 0.064, '#8aab5e'],
+    [0.02, 0.6, 0.09, 0.062, '#e6bd55'],
+    [0.13, 0.57, 0.12, 0.056, '#e8c22e'],
+    [-0.06, 0.585, 0.15, 0.055, '#d98a3d'],
   ] as [number, number, number, number, string][]) {
     sph(c, r, col, x, y, z, 10, 8, { surface: 'foliage' });
   }
-  addGlassJar(c, 0.24, 0.675, -0.24, 0.08, 0.21, '#a55f3b', { lid: BRASS, labelText: 'CHAI' });
+  addGlassJar(c, 0.16, 0.525, -0.12, 0.072, 0.2, '#a55f3b', { lid: BRASS, labelText: 'CHAI' });
   // Front plinth and label plate.
   rbox(c, 0.74, 0.08, 0.035, 0.015, WALNUT_D, 0, 0.2, 0.412, W);
   label(c, copy.world3d.stock, 0.36, 0.18, 0, 0.44, 0.415, { wpx: 384, hpx: 192, size: 78, border: '#6b432b' });
@@ -1016,36 +1071,35 @@ function buildTeaset(g: THREE.Group): void {
     }
   }
   rbox(g, 0.52, 0.035, 0.44, 0.012, OAK, 0, 0.18, 0, W);
-  rbox(g, 0.44, 0.06, 0.3, 0.015, '#b9613e', 0, 0.23, 0, { surface: 'ceramic' });
   // Embroidered runner.
   rbox(g, 0.5, 0.008, 0.33, 0.004, CREAM_L, 0, 0.622, 0.06, F);
   rbox(g, 0.48, 0.009, 0.025, 0.004, TEAL, 0, 0.624, -0.06, F);
   rbox(g, 0.48, 0.009, 0.025, 0.004, TEAL, 0, 0.624, 0.16, F);
   // Brass serving tray.
   lathe(g, [[0.001, 0], [0.25, 0], [0.28, 0.012], [0.285, 0.02], [0.27, 0.022], [0.24, 0.008], [0.001, 0.008]], BRASS, 0, 0.62, 0, 30, M);
-  // Porcelain tea service.
-  addTeapot(g, -0.02, 0.63, -0.03, { scale: 0.82, color: PORCELAIN, accent: BRASS, rot: 0.35 });
-  addCup(g, -0.18, 0.63, 0.16, { scale: 0.86, rot: 0.5 });
-  addCup(g, 0.17, 0.63, 0.16, { scale: 0.86, rot: -0.5, tea: '#b4773f' });
+  // Porcelain tea service, spaced so each piece clears its neighbours.
+  addTeapot(g, -0.02, 0.63, -0.04, { scale: 0.76, color: PORCELAIN, accent: BRASS, rot: 0.35 });
+  addCup(g, -0.17, 0.63, 0.1, { scale: 0.8, rot: 0.5 });
+  addCup(g, 0.14, 0.63, 0.11, { scale: 0.8, rot: -0.5, tea: '#b4773f' });
   // Sugar bowl and creamer.
-  lathe(g, [[0.001, 0], [0.05, 0], [0.07, 0.03], [0.075, 0.075], [0.06, 0.11], [0.068, 0.125], [0.055, 0.13], [0.04, 0.115], [0.001, 0.11]], PORCELAIN, 0.24, 0.635, -0.1, 18, C);
-  sph(g, 0.022, BRASS, 0.24, 0.775, -0.1, 10, 8, M);
-  lathe(g, [[0.001, 0], [0.038, 0], [0.055, 0.03], [0.06, 0.085], [0.052, 0.095], [0.045, 0.04], [0.001, 0.03]], '#d9a76a', -0.22, 0.635, -0.14, 18, { ...C, mat: { roughness: 0.3, clearcoat: 0.4 } });
-  torus(g, 0.03, 0.007, PORCELAIN, -0.275, 0.7, -0.14, C, 6, 14);
-  // Two-tier cake stand with pastries.
+  lathe(g, [[0.001, 0], [0.04, 0], [0.056, 0.024], [0.06, 0.06], [0.048, 0.088], [0.054, 0.1], [0.044, 0.105], [0.032, 0.092], [0.001, 0.088]], PORCELAIN, 0.02, 0.635, 0.18, 18, C);
+  sph(g, 0.018, BRASS, 0.02, 0.748, 0.18, 10, 8, M);
+  lathe(g, [[0.001, 0], [0.038, 0], [0.055, 0.03], [0.06, 0.085], [0.052, 0.095], [0.045, 0.04], [0.001, 0.03]], '#d9a76a', -0.21, 0.635, -0.1, 18, { ...C, mat: { roughness: 0.3, clearcoat: 0.4 } });
+  torus(g, 0.03, 0.007, PORCELAIN, -0.265, 0.7, -0.1, C, 6, 14);
+  // Two-tier cake stand with pastries on the lower shelf.
   const stand = new THREE.Group();
-  stand.position.set(-0.13, 0.628, -0.22);
-  cyl(stand, 0.018, 0.03, 0.26, BRASS, 0, 0.13, 0, 14, M);
-  for (const [y, r] of [[0.08, 0.115], [0.25, 0.08]] as [number, number][]) {
+  stand.position.set(0, 0.1975, 0.02);
+  cyl(stand, 0.016, 0.028, 0.26, BRASS, 0, 0.13, 0, 14, M);
+  for (const [y, r] of [[0.06, 0.115], [0.2, 0.08]] as [number, number][]) {
     lathe(stand, [[0.001, 0], [r, 0], [r + 0.012, 0.008], [r, 0.014], [0.001, 0.014]], PORCELAIN, 0, y, 0, 24, C);
     ring(stand, r + 0.008, 0.005, BRASS, 0, y + 0.012, 0, M, 5, 24);
   }
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
-    sph(stand, 0.035, i % 2 ? '#d98a86' : '#e8c14c', Math.cos(a) * 0.065, 0.13, Math.sin(a) * 0.065, 12, 8, { surface: 'ceramic' });
-    if (i < 3) sph(stand, 0.026, i % 2 ? '#f1e5cc' : '#b56a43', Math.cos(a + 0.5) * 0.04, 0.294, Math.sin(a + 0.5) * 0.04, 12, 8, { surface: 'ceramic' });
+    sph(stand, 0.033, i % 2 ? '#d98a86' : '#e8c14c', Math.cos(a) * 0.062, 0.104, Math.sin(a) * 0.062, 12, 8, { surface: 'ceramic' });
+    if (i < 3) sph(stand, 0.024, i % 2 ? '#f1e5cc' : '#b56a43', Math.cos(a + 0.5) * 0.038, 0.238, Math.sin(a + 0.5) * 0.038, 12, 8, { surface: 'ceramic' });
   }
-  sph(stand, 0.022, BRASS, 0, 0.35, 0, 12, 10, M);
+  sph(stand, 0.02, BRASS, 0, 0.272, 0, 12, 10, M);
   g.add(stand);
 }
 
@@ -1179,7 +1233,7 @@ function buildGrowPlot(g: THREE.Group, item: PlacedItem): void {
       const sx = -0.25 + (i % 3) * 0.25;
       const sz = -0.2 + Math.floor(i / 3) * 0.36;
       const sprout = new THREE.Group();
-      sprout.position.set(sx, 0.35, sz);
+      sprout.position.set(sx, 0.325, sz);
       sprout.rotation.z = tilt * (i % 2 === 0 ? 1 : -1);
       cyl(sprout, 0.012, 0.018, 0.12, '#6d9b5f', 0, 0.06, 0, 8, { surface: 'foliage' });
       leaf(sprout, 0.11, 0.065, leafy, 0, 0.12, 0, 0.4, 0.95, 0, { surface: 'foliage' });
@@ -1212,7 +1266,7 @@ function buildAutoOrder(g: THREE.Group): void {
   for (let i = 0; i < 5; i++) box(g, 0.22, 0.012, 0.008, TEAL_D, 0, 0.2 + i * 0.035, 0.174, P);
   // Angled display housing.
   const screenG = new THREE.Group();
-  screenG.position.set(0, 1.12, 0.025);
+  screenG.position.set(0, 1.08, 0.025);
   rbox(screenG, 0.56, 0.68, 0.21, 0.055, CREAM_L, 0, 0, 0, P);
   rbox(screenG, 0.5, 0.58, 0.05, 0.04, CHAR, 0, 0.015, 0.095, P);
   screenPlane(screenG, textTexture(copy.world3d.autoOrder, { bg: '#f6ecd8', fg: '#244340', size: 60 }), 0.43, 0.51, 0, 0.02, 0.122);
@@ -1228,10 +1282,10 @@ function buildAutoOrder(g: THREE.Group): void {
   rbox(g, 0.34, 0.025, 0.09, 0.01, OAK, 0, 0.82, 0.25, W);
   for (let i = 0; i < 4; i++) rbox(g, 0.05, 0.022, 0.035, 0.008, i === 3 ? COPPER : CREAM_L, -0.09 + i * 0.06, 0.845, 0.25, P);
   // Sensor camera, status beacon and rear cable.
-  rbox(g, 0.12, 0.07, 0.1, 0.022, CHAR, 0, 1.48, 0.08, P);
-  cyl(g, 0.026, 0.03, 0.035, '#1a2024', 0, 1.48, 0.14, 16, { ...P, rx: Math.PI / 2 });
-  cyl(g, 0.008, 0.008, 0.16, BRASS, 0.14, 1.55, -0.03, 10, M);
-  sph(g, 0.028, '#7be0a0', 0.14, 1.64, -0.03, 12, 8, { ...P, mat: { emissive: 0x35a46a, emissiveIntensity: 0.9 } });
+  rbox(g, 0.12, 0.07, 0.1, 0.022, CHAR, 0, 1.44, 0.08, P);
+  cyl(g, 0.026, 0.03, 0.035, '#1a2024', 0, 1.44, 0.14, 16, { ...P, rx: Math.PI / 2 });
+  cyl(g, 0.008, 0.008, 0.16, BRASS, 0.14, 1.5, -0.03, 10, M);
+  sph(g, 0.028, '#7be0a0', 0.14, 1.6, -0.03, 12, 8, { ...P, mat: { emissive: 0x35a46a, emissiveIntensity: 0.9 } });
   tube(g, [[0.2, 0.74, -0.18], [0.26, 0.5, -0.24], [0.24, 0.2, -0.22], [0.3, 0.08, -0.2]], 0.018, CHAR, P, 18, 7);
 }
 
@@ -1314,8 +1368,10 @@ function buildPrepRobot(g: THREE.Group): void {
   // Prep area: cutting board, knife, bowls of prepped ingredients.
   rbox(g, 0.68, 0.04, 0.5, 0.016, OAK_L, 0.32, 0.955, 0.05, W);
   rbox(g, 0.6, 0.012, 0.42, 0.006, '#d8b383', 0.32, 0.978, 0.05, W);
-  rbox(g, 0.22, 0.012, 0.06, 0.004, '#cfd5d6', 0.25, 0.992, -0.05, { ...M, ry: 0.25 });
-  rbox(g, 0.13, 0.03, 0.04, 0.012, WALNUT_D, 0.09, 0.995, -0.09, { ...W, ry: 0.25 });
+  const prepKnife = makeChefKnife();
+  prepKnife.position.set(0.17, 0.985, -0.07);
+  prepKnife.rotation.y = 0.22;
+  g.add(prepKnife);
   const chips: [number, number, string][] = [
     [0.35, 0.0, '#7da05b'],
     [0.42, 0.08, '#e6bd55'],
