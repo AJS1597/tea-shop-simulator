@@ -262,87 +262,119 @@ function buildFace(g: THREE.Group, o: Outfit): void {
 
 const PLACE_GLOW: Place = { surface: 'paint', mat: { roughness: 0.2, emissive: 0xffffff, emissiveIntensity: 0.55 } };
 
-function buildPerson(g: THREE.Group, o: Outfit, idx: number): void {
-  // Contact shadow.
-  const sh = new THREE.Mesh(new THREE.CircleGeometry(1, 28), contactShadowMaterial());
-  sh.rotation.x = -Math.PI / 2;
-  sh.scale.set(0.48, 0.42, 1);
-  sh.position.y = 0.024;
-  sh.renderOrder = 2;
-  sh.userData.noShadow = true;
-  g.add(sh);
+function buildPerson(g: THREE.Group, o: Outfit, idx: number, seated = false): void {
+  // Seated customers rest on the chair; the chair already draws the ground shadow.
+  if (!seated) {
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(1, 28), contactShadowMaterial());
+    sh.rotation.x = -Math.PI / 2;
+    sh.scale.set(0.48, 0.42, 1);
+    sh.position.y = 0.024;
+    sh.renderOrder = 2;
+    sh.userData.noShadow = true;
+    g.add(sh);
+  }
 
   const hasSkirt = o.skirt !== null;
   const legColor = hasSkirt ? o.skin : o.legs;
 
   // Shoes and legs.
-  for (const s of [-1, 1]) {
-    const x = s * 0.088;
-    // Sole, upper and toe cap.
-    rbox(g, 0.118, 0.026, 0.235, 0.012, '#3c2e25', x, 0.018, 0.035, { surface: 'paint' });
-    const shoe = rbox(g, 0.108, 0.075, 0.215, 0.036, o.shoes, x, 0.062, 0.03, { surface: 'leather', mat: { roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3 } });
-    shoe.castShadow = true;
-    sph(g, 1, o.shoes, x, 0.06, 0.12, 10, 8, { surface: 'wood', mat: { roughness: 0.45 } }).scale.set(0.05, 0.032, 0.05);
-    rbox(g, 0.085, 0.018, 0.035, 0.008, o.topDark, x, 0.093, 0.025, { surface: 'fabric' });
-    if (o.style === 'beanie' || o.style === 'crop') {
-      // Ankle boots with a cuff.
-      cyl(g, 0.064, 0.068, 0.11, o.shoes, x, 0.13, -0.005, 16, { surface: 'paint' });
-      ring(g, 0.061, 0.012, o.shoes, x, 0.183, -0.005, { surface: 'paint' }, 6, 20);
+  const legSurface = hasSkirt ? 'skin' : 'fabric';
+  if (!seated) {
+    for (const s of [-1, 1]) {
+      const x = s * 0.088;
+      // Sole, upper and toe cap.
+      rbox(g, 0.118, 0.026, 0.235, 0.012, '#3c2e25', x, 0.018, 0.035, { surface: 'paint' });
+      const shoe = rbox(g, 0.108, 0.075, 0.215, 0.036, o.shoes, x, 0.062, 0.03, { surface: 'leather', mat: { roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3 } });
+      shoe.castShadow = true;
+      sph(g, 1, o.shoes, x, 0.06, 0.12, 10, 8, { surface: 'wood', mat: { roughness: 0.45 } }).scale.set(0.05, 0.032, 0.05);
+      rbox(g, 0.085, 0.018, 0.035, 0.008, o.topDark, x, 0.093, 0.025, { surface: 'fabric' });
+      if (o.style === 'beanie' || o.style === 'crop') {
+        // Ankle boots with a cuff.
+        cyl(g, 0.064, 0.068, 0.11, o.shoes, x, 0.13, -0.005, 16, { surface: 'paint' });
+        ring(g, 0.061, 0.012, o.shoes, x, 0.183, -0.005, { surface: 'paint' }, 6, 20);
+      }
+      // Legs: trouser capsules or bare legs under a skirt.
+      if (hasSkirt) {
+        const calf = capsule(g, 0.052, 0.2, o.skin, x, 0.34, -0.005, { surface: 'skin' }, 12);
+        calf.castShadow = true;
+        cyl(g, 0.056, 0.06, 0.055, o.accent, x, 0.19, -0.005, 16, { surface: 'fabric' });
+      } else {
+        const leg = capsule(g, 0.064, 0.24, o.legs, x, 0.33, -0.005, { surface: 'fabric' }, 14);
+        leg.castShadow = true;
+        // Pressed crease on the trousers.
+        rbox(g, 0.014, 0.24, 0.008, 0.004, o.legs, x, 0.34, 0.062, { surface: 'fabric' });
+        cyl(g, 0.059, 0.063, 0.05, o.legs, x, 0.2, -0.005, 16, { surface: 'fabric' });
+      }
     }
-    // Legs: trouser capsules or bare legs under a skirt.
-    if (hasSkirt) {
-      const calf = capsule(g, 0.052, 0.2, o.skin, x, 0.34, -0.005, { surface: 'skin' }, 12);
-      calf.castShadow = true;
-      cyl(g, 0.056, 0.06, 0.055, o.accent, x, 0.19, -0.005, 16, { surface: 'fabric' });
-    } else {
-      const leg = capsule(g, 0.064, 0.24, o.legs, x, 0.33, -0.005, { surface: 'fabric' }, 14);
-      leg.castShadow = true;
-      // Pressed crease on the trousers.
-      rbox(g, 0.014, 0.24, 0.008, 0.004, o.legs, x, 0.34, 0.062, { surface: 'fabric' });
-      cyl(g, 0.059, 0.063, 0.05, o.legs, x, 0.2, -0.005, 16, { surface: 'fabric' });
+  } else {
+    // Bent seated legs: thighs rest on the chair cushion, shins drop to the floor.
+    for (const s of [-1, 1]) {
+      const x = s * 0.088;
+      const thigh = capsule(g, 0.062, 0.2, legColor, x, 0.6, 0.115, { surface: legSurface, rx: Math.PI / 2 }, 10);
+      thigh.castShadow = true;
+      sph(g, 1, legColor, x, 0.59, 0.265, 10, 8, { surface: legSurface }).scale.set(0.064, 0.064, 0.064);
+      const shin = capsule(g, 0.05, 0.31, legColor, x, 0.32, 0.275, { surface: legSurface }, 10);
+      shin.castShadow = true;
+      if (hasSkirt) cyl(g, 0.054, 0.058, 0.055, o.accent, x, 0.185, 0.272, 14, { surface: 'fabric' });
+      rbox(g, 0.112, 0.08, 0.2, 0.036, o.shoes, x, 0.075, 0.315, { surface: 'leather', mat: { roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3 } });
+      rbox(g, 0.114, 0.024, 0.205, 0.01, '#3c2e25', x, 0.026, 0.315, { surface: 'paint' });
+      sph(g, 1, o.shoes, x, 0.068, 0.385, 10, 8, { surface: 'wood', mat: { roughness: 0.45 } }).scale.set(0.052, 0.03, 0.05);
     }
   }
 
+  // Upper body sits on the chair cushion when seated.
+  const body = seated ? new THREE.Group() : g;
+  if (seated) {
+    body.position.y = 0.07;
+    g.add(body);
+  }
   // Hips and lower body.
   if (hasSkirt) {
-    // Swishy A-line skirt with a waistband and folded hem.
-    const skirt = lathe(g, [[0.001, 0.32], [0.3, 0.32], [0.31, 0.34], [0.255, 0.5], [0.195, 0.65], [0.185, 0.67], [0.001, 0.67]], o.skirt!, 0, 0, 0, 28, { surface: 'fabric' });
-    skirt.scale.z = 0.7;
-    ring(g, 0.302, 0.012, o.topDark, 0, 0.33, 0, { surface: 'fabric' }, 6, 20).scale.set(1, 0.7, 1);
-    // Vertical pleat shading.
-    for (let i = 0; i < 8; i++) {
-      const a = -0.95 + i * 0.27;
-      tube(g, [[Math.sin(a) * 0.19, 0.66, Math.cos(a) * 0.185 * 0.7], [Math.sin(a) * 0.265, 0.46, Math.cos(a) * 0.25 * 0.7], [Math.sin(a) * 0.305, 0.335, Math.cos(a) * 0.3 * 0.7]], 0.006, o.topDark, { surface: 'fabric' }, 8, 4);
+    if (seated) {
+      // Lap skirt drapes over the thighs while seated.
+      const skirt = lathe(body, [[0.001, 0.47], [0.255, 0.47], [0.27, 0.5], [0.235, 0.6], [0.185, 0.665], [0.001, 0.665]], o.skirt!, 0, 0, 0.075, 24, { surface: 'fabric' });
+      skirt.scale.z = 0.88;
+      ring(body, 0.19, 0.012, o.topDark, 0, 0.665, 0, { surface: 'fabric' }, 6, 20).scale.set(1, 0.88, 1);
+    } else {
+      // Swishy A-line skirt with a waistband and folded hem.
+      const skirt = lathe(body, [[0.001, 0.32], [0.3, 0.32], [0.31, 0.34], [0.255, 0.5], [0.195, 0.65], [0.185, 0.67], [0.001, 0.67]], o.skirt!, 0, 0, 0, 28, { surface: 'fabric' });
+      skirt.scale.z = 0.7;
+      ring(body, 0.302, 0.012, o.topDark, 0, 0.33, 0, { surface: 'fabric' }, 6, 20).scale.set(1, 0.7, 1);
+      // Vertical pleat shading.
+      for (let i = 0; i < 8; i++) {
+        const a = -0.95 + i * 0.27;
+        tube(body, [[Math.sin(a) * 0.19, 0.66, Math.cos(a) * 0.185 * 0.7], [Math.sin(a) * 0.265, 0.46, Math.cos(a) * 0.25 * 0.7], [Math.sin(a) * 0.305, 0.335, Math.cos(a) * 0.3 * 0.7]], 0.006, o.topDark, { surface: 'fabric' }, 8, 4);
+      }
     }
-    rbox(g, 0.34, 0.11, 0.21, 0.06, o.top, 0, 0.59, 0, { surface: 'fabric' });
+    rbox(body, 0.34, 0.11, 0.21, 0.06, o.top, 0, 0.59, 0, { surface: 'fabric' });
   } else {
-    rbox(g, 0.34, 0.16, 0.21, 0.075, o.top, 0, 0.56, 0, { surface: 'fabric' });
+    rbox(body, 0.34, 0.16, 0.21, 0.075, o.top, 0, 0.56, 0, { surface: 'fabric' });
     // Belt with brass buckle.
-    ring(g, 0.181, 0.018, o.shoes, 0, 0.61, 0, { surface: 'leather' }, 6, 20).scale.set(1, 0.62, 0.75);
-    rbox(g, 0.055, 0.05, 0.018, 0.012, '#d7b25c', 0, 0.61, 0.115, { surface: 'metal' });
-    rbox(g, 0.034, 0.03, 0.02, 0.008, o.shoes, 0, 0.61, 0.123, { surface: 'leather' });
+    ring(body, 0.181, 0.018, o.shoes, 0, 0.61, 0, { surface: 'leather' }, 6, 20).scale.set(1, 0.62, 0.75);
+    rbox(body, 0.055, 0.05, 0.018, 0.012, '#d7b25c', 0, 0.61, 0.115, { surface: 'metal' });
+    rbox(body, 0.034, 0.03, 0.02, 0.008, o.shoes, 0, 0.61, 0.123, { surface: 'leather' });
   }
 
   // Torso: rounded knitwear with shoulder volume.
-  const torso = rbox(g, 0.38, 0.44, 0.235, 0.11, o.top, 0, 0.78, 0, { surface: 'fabric' });
+  const torso = rbox(body, 0.38, 0.44, 0.235, 0.11, o.top, 0, 0.78, 0, { surface: 'fabric' });
   torso.castShadow = true;
-  sph(g, 1, o.top, -0.17, 0.94, 0, 12, 8, { surface: 'fabric' }).scale.set(0.085, 0.085, 0.095);
-  sph(g, 1, o.top, 0.17, 0.94, 0, 12, 8, { surface: 'fabric' }).scale.set(0.085, 0.085, 0.095);
+  sph(body, 1, o.top, -0.17, 0.94, 0, 12, 8, { surface: 'fabric' }).scale.set(0.085, 0.085, 0.095);
+  sph(body, 1, o.top, 0.17, 0.94, 0, 12, 8, { surface: 'fabric' }).scale.set(0.085, 0.085, 0.095);
   // Ribbed hem.
-  rbox(g, 0.385, 0.055, 0.24, 0.03, o.topDark, 0, 0.575, 0, { surface: 'fabric' });
-  for (let i = 0; i < 9; i++) rbox(g, 0.008, 0.047, 0.008, 0.003, o.top, -0.16 + i * 0.04, 0.575, 0.121, { surface: 'fabric' });
+  rbox(body, 0.385, 0.055, 0.24, 0.03, o.topDark, 0, 0.575, 0, { surface: 'fabric' });
+  for (let i = 0; i < 9; i++) rbox(body, 0.008, 0.047, 0.008, 0.003, o.top, -0.16 + i * 0.04, 0.575, 0.121, { surface: 'fabric' });
 
   // Knit patterns: stripes on some sweaters, tiny dots on others.
   if (o.pattern === 'stripe') {
     for (const y of [0.68, 0.79, 0.9]) {
-      rbox(g, 0.386, 0.034, 0.242, 0.108, o.accent, 0, y, 0, { surface: 'fabric' });
+      rbox(body, 0.386, 0.034, 0.242, 0.108, o.accent, 0, y, 0, { surface: 'fabric' });
     }
   } else if (o.pattern === 'dots') {
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 5; c++) {
         const x = -0.13 + c * 0.065 + (r % 2) * 0.03;
         if (Math.abs(x) > 0.155) continue;
-        sph(g, 1, o.accent, x, 0.67 + r * 0.085, 0.115 - Math.abs(x) * 0.08, 10, 6, { surface: 'fabric' }).scale.set(0.012, 0.012, 0.007);
+        sph(body, 1, o.accent, x, 0.67 + r * 0.085, 0.115 - Math.abs(x) * 0.08, 10, 6, { surface: 'fabric' }).scale.set(0.012, 0.012, 0.007);
       }
     }
   }
@@ -351,81 +383,81 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number): void {
   if (o.shirt) {
     // Blouse collar points and button placket.
     for (const s of [-1, 1]) {
-      const col = rbox(g, 0.085, 0.028, 0.095, 0.014, o.accent, s * 0.058, 0.992, 0.075, { surface: 'fabric' });
+      const col = rbox(body, 0.085, 0.028, 0.095, 0.014, o.accent, s * 0.058, 0.992, 0.075, { surface: 'fabric' });
       col.rotation.set(-0.28, 0, s * 0.38);
     }
-    rbox(g, 0.032, 0.34, 0.018, 0.01, o.topDark, 0, 0.79, 0.117, { surface: 'fabric' });
-    for (let i = 0; i < 4; i++) sph(g, 0.012, o.accent, 0, 0.67 + i * 0.08, 0.131, 10, 8, { surface: 'ceramic' });
+    rbox(body, 0.032, 0.34, 0.018, 0.01, o.topDark, 0, 0.79, 0.117, { surface: 'fabric' });
+    for (let i = 0; i < 4; i++) sph(body, 0.012, o.accent, 0, 0.67 + i * 0.08, 0.131, 10, 8, { surface: 'ceramic' });
   } else {
     // Soft crew neck.
-    ring(g, 0.078, 0.026, o.topDark, 0, 1.005, 0.01, { surface: 'fabric' }, 6, 18).scale.set(1, 0.82, 1);
+    ring(body, 0.078, 0.026, o.topDark, 0, 1.005, 0.01, { surface: 'fabric' }, 6, 18).scale.set(1, 0.82, 1);
   }
 
   // Apron for the café regular.
   if (o.apron) {
     const apronCol = '#efe1c5';
     // Soft canvas pinafore: rounded skirt panel, curved bib, waist tie and brass buttons.
-    const panel = lathe(g, [[0.001, 0.36], [0.27, 0.36], [0.285, 0.385], [0.25, 0.52], [0.205, 0.62], [0.001, 0.62]], apronCol, 0, 0, 0.0, 26, { surface: 'fabric' });
+    const panel = lathe(body, [[0.001, 0.36], [0.27, 0.36], [0.285, 0.385], [0.25, 0.52], [0.205, 0.62], [0.001, 0.62]], apronCol, 0, 0, 0.0, 26, { surface: 'fabric' });
     panel.scale.z = 0.58;
     panel.position.z = 0.075;
     // Rounded bib tapers into the waist tie.
-    rbox(g, 0.15, 0.15, 0.026, 0.045, apronCol, 0, 0.875, 0.123, { surface: 'fabric' });
-    rbox(g, 0.185, 0.055, 0.03, 0.022, apronCol, 0, 0.655, 0.13, { surface: 'fabric' });
-    ring(g, 0.185, 0.017, apronCol, 0, 0.625, 0, { surface: 'fabric' }, 6, 20).scale.set(1, 0.62, 0.75);
+    rbox(body, 0.15, 0.15, 0.026, 0.045, apronCol, 0, 0.875, 0.123, { surface: 'fabric' });
+    rbox(body, 0.185, 0.055, 0.03, 0.022, apronCol, 0, 0.655, 0.13, { surface: 'fabric' });
+    ring(body, 0.185, 0.017, apronCol, 0, 0.625, 0, { surface: 'fabric' }, 6, 20).scale.set(1, 0.62, 0.75);
     for (const s of [-1, 1]) {
-      tube(g, [[s * 0.063, 0.955, 0.125], [s * 0.095, 1.02, 0.045], [s * 0.095, 0.98, -0.105]], 0.015, apronCol, { surface: 'fabric' }, 12, 6);
-      sph(g, 0.017, '#d7b25c', s * 0.065, 0.945, 0.14, 10, 8, { surface: 'metal' });
+      tube(body, [[s * 0.063, 0.955, 0.125], [s * 0.095, 1.02, 0.045], [s * 0.095, 0.98, -0.105]], 0.015, apronCol, { surface: 'fabric' }, 12, 6);
+      sph(body, 0.017, '#d7b25c', s * 0.065, 0.945, 0.14, 10, 8, { surface: 'metal' });
     }
     // Patch pocket with a stitched seam.
-    rbox(g, 0.13, 0.095, 0.018, 0.028, '#e3d1ae', 0, 0.54, 0.135, { surface: 'fabric' });
-    box(g, 0.11, 0.008, 0.006, '#c9b48e', 0, 0.578, 0.146, { surface: 'fabric' });
+    rbox(body, 0.13, 0.095, 0.018, 0.028, '#e3d1ae', 0, 0.54, 0.135, { surface: 'fabric' });
+    box(body, 0.11, 0.008, 0.006, '#c9b48e', 0, 0.578, 0.146, { surface: 'fabric' });
   }
 
   // Coat lapels and buttons.
   if (o.coat) {
-    rbox(g, 0.41, 0.26, 0.255, 0.085, o.top, 0, 0.5, 0, { surface: 'fabric' });
-    rbox(g, 0.31, 0.16, 0.025, 0.035, o.topDark, 0, 0.56, 0.135, { surface: 'fabric' });
+    rbox(body, 0.41, 0.26, 0.255, 0.085, o.top, 0, 0.5, 0, { surface: 'fabric' });
+    rbox(body, 0.31, 0.16, 0.025, 0.035, o.topDark, 0, 0.56, 0.135, { surface: 'fabric' });
     for (const s of [-1, 1]) {
-      const lapel = rbox(g, 0.11, 0.24, 0.03, 0.014, o.topDark, s * 0.075, 0.9, 0.105, { surface: 'fabric' });
+      const lapel = rbox(body, 0.11, 0.24, 0.03, 0.014, o.topDark, s * 0.075, 0.9, 0.105, { surface: 'fabric' });
       lapel.rotation.z = -s * 0.34;
       lapel.rotation.y = s * 0.18;
     }
-    for (let i = 0; i < 5; i++) sph(g, 0.018, '#d7b25c', 0, 0.89 - i * 0.085, 0.132 - (i > 2 ? 0.012 : 0), 12, 8, { surface: 'metal' });
+    for (let i = 0; i < 5; i++) sph(body, 0.018, '#d7b25c', 0, 0.89 - i * 0.085, 0.132 - (i > 2 ? 0.012 : 0), 12, 8, { surface: 'metal' });
     // Pockets with flaps.
     for (const s of [-1, 1]) {
-      rbox(g, 0.1, 0.075, 0.025, 0.014, o.topDark, s * 0.115, 0.65, 0.126, { surface: 'fabric' });
+      rbox(body, 0.1, 0.075, 0.025, 0.014, o.topDark, s * 0.115, 0.65, 0.126, { surface: 'fabric' });
     }
   }
 
   // Scarf with a hanging tail and fringe.
   if (o.scarf) {
-    ring(g, 0.086, 0.045, o.accent, 0, 1.02, 0.005, { surface: 'fabric' }, 8, 20).scale.set(1, 0.86, 1);
-    ring(g, 0.09, 0.035, o.accent, 0, 1.05, 0.002, { surface: 'fabric' }, 6, 18).scale.set(1, 0.84, 1);
-    const tail = rbox(g, 0.11, 0.31, 0.045, 0.025, o.accent, 0.075, 0.84, 0.14, { surface: 'fabric' });
+    ring(body, 0.086, 0.045, o.accent, 0, 1.02, 0.005, { surface: 'fabric' }, 8, 20).scale.set(1, 0.86, 1);
+    ring(body, 0.09, 0.035, o.accent, 0, 1.05, 0.002, { surface: 'fabric' }, 6, 18).scale.set(1, 0.84, 1);
+    const tail = rbox(body, 0.11, 0.31, 0.045, 0.025, o.accent, 0.075, 0.84, 0.14, { surface: 'fabric' });
     tail.rotation.z = 0.12;
-    for (let i = 0; i < 5; i++) tube(g, [[0.065 + i * 0.024, 0.69 - (i > 2 ? 0 : 0.0), 0.14], [0.06 + i * 0.025, 0.64, 0.145]], 0.008, o.accent, { surface: 'fabric' }, 5, 4);
-    rbox(g, 0.115, 0.022, 0.05, 0.012, o.topDark, 0.047, 0.95, 0.14, { surface: 'fabric', rz: 0.12 });
+    for (let i = 0; i < 5; i++) tube(body, [[0.065 + i * 0.024, 0.69 - (i > 2 ? 0 : 0.0), 0.14], [0.06 + i * 0.025, 0.64, 0.145]], 0.008, o.accent, { surface: 'fabric' }, 5, 4);
+    rbox(body, 0.115, 0.022, 0.05, 0.012, o.topDark, 0.047, 0.95, 0.14, { surface: 'fabric', rz: 0.12 });
   }
 
   // Shoulder tote bag.
   if (o.bag) {
-    tube(g, [[0.16, 0.98, 0.02], [0.235, 0.86, 0.06], [0.27, 0.7, 0.08], [0.27, 0.62, 0.08]], 0.018, '#a77b4d', { surface: 'fabric' }, 16, 6);
-    rbox(g, 0.11, 0.27, 0.3, 0.045, '#d8bd8c', 0.3, 0.49, 0.06, { surface: 'fabric' });
-    rbox(g, 0.115, 0.05, 0.305, 0.022, '#c2a371', 0.3, 0.6, 0.06, { surface: 'fabric' });
+    tube(body, [[0.16, 0.98, 0.02], [0.235, 0.86, 0.06], [0.27, 0.7, 0.08], [0.27, 0.62, 0.08]], 0.018, '#a77b4d', { surface: 'fabric' }, 16, 6);
+    rbox(body, 0.11, 0.27, 0.3, 0.045, '#d8bd8c', 0.3, 0.49, 0.06, { surface: 'fabric' });
+    rbox(body, 0.115, 0.05, 0.305, 0.022, '#c2a371', 0.3, 0.6, 0.06, { surface: 'fabric' });
     // Tiny leaf badge.
-    leaf(g, 0.095, 0.055, '#3e8279', 0.357, 0.47, 0.06, Math.PI / 2, 0, 0, { surface: 'fabric' }).rotation.x = -Math.PI / 2;
-    sph(g, 0.018, '#d7b25c', 0.357, 0.5, 0.06, 10, 8, { surface: 'metal' });
+    leaf(body, 0.095, 0.055, '#3e8279', 0.357, 0.47, 0.06, Math.PI / 2, 0, 0, { surface: 'fabric' }).rotation.x = -Math.PI / 2;
+    sph(body, 0.018, '#d7b25c', 0.357, 0.5, 0.06, 10, 8, { surface: 'metal' });
   }
 
   // Neck (added before the head so the collar tucks neatly under the chin).
-  cyl(g, 0.058, 0.066, 0.1, o.skin, 0, 1.02, 0.005, 18, { surface: 'skin' });
+  cyl(body, 0.058, 0.066, 0.1, o.skin, 0, 1.02, 0.005, 18, { surface: 'skin' });
 
   // Arms with bent elbows, cuffs and softly shaped hands.
   for (const s of [-1, 1]) {
-    const shoulder = sph(g, 1, o.top, s * 0.17, 0.94, 0.0, 12, 10, { surface: 'fabric' });
+    const shoulder = sph(body, 1, o.top, s * 0.17, 0.94, 0.0, 12, 10, { surface: 'fabric' });
     shoulder.scale.set(0.088, 0.09, 0.1);
     const arm = tube(
-      g,
+      body,
       [
         [s * 0.18, 0.93, 0.0],
         [s * 0.225, 0.86, 0.015],
@@ -440,35 +472,36 @@ function buildPerson(g: THREE.Group, o: Outfit, idx: number): void {
     );
     arm.castShadow = true;
     // Sleeve cuff.
-    const cuff = cyl(g, 0.056, 0.05, 0.05, o.topDark, s * 0.22, 0.69, 0.122, 16, { surface: 'fabric' });
+    const cuff = cyl(body, 0.056, 0.05, 0.05, o.topDark, s * 0.22, 0.69, 0.122, 16, { surface: 'fabric' });
     cuff.rotation.x = 1.05;
     cuff.rotation.z = s * 0.08;
     // Hand with thumb.
-    const hand = sph(g, 1, o.skin, s * 0.215, 0.645, 0.165, 12, 10, { surface: 'skin' });
+    const hand = sph(body, 1, o.skin, s * 0.215, 0.645, 0.165, 12, 10, { surface: 'skin' });
     hand.scale.set(0.045, 0.058, 0.05);
     hand.rotation.x = 0.4;
-    const thumb = capsule(g, 0.018, 0.04, o.skin, s * 0.182, 0.647, 0.195, { ...PoseThumb, surface: 'skin' }, 8);
+    const thumb = capsule(body, 0.018, 0.04, o.skin, s * 0.182, 0.647, 0.195, { ...PoseThumb, surface: 'skin' }, 8);
     thumb.rotation.set(0.4, 0, s * -0.6);
   }
 
   // Head and hair.
-  buildFace(g, o);
-  buildHair(g, o);
+  buildFace(body, o);
+  buildHair(body, o);
 }
 
 const PoseThumb: Place = { surface: 'skin' };
 
-const customerTemplates = new Map<number, THREE.Group>();
+const customerTemplates = new Map<string, THREE.Group>();
 
-export function buildCustomer(colorIndex: number): THREE.Group {
+export function buildCustomer(colorIndex: number, seated = false): THREE.Group {
   const idx = ((colorIndex % 8) + 8) % 8;
-  let template = customerTemplates.get(idx);
+  const key = `${idx}:${seated ? 'seat' : 'stand'}`;
+  let template = customerTemplates.get(key);
   if (!template) {
     const g = new THREE.Group();
-    buildPerson(g, OUTFITS[idx]!, idx);
+    buildPerson(g, OUTFITS[idx]!, idx, seated);
     markShadows(g);
     template = bakeStatic(g);
-    customerTemplates.set(idx, template);
+    customerTemplates.set(key, template);
   }
   return template.clone(true) as THREE.Group;
 }

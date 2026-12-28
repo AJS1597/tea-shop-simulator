@@ -247,17 +247,17 @@ function buildTeaBar(g: THREE.Group, item: PlacedItem): void {
   rbox(g, 1.91, 0.022, 0.84, 0.008, OAK, 0, 0.95, 0, W);
   box(g, 1.9, 0.018, 0.014, BRASS, 0, 0.9, 0.445, M);
   // Brass foot rail and brackets.
-  tube(g, [[-0.78, 0.13, 0.46], [-0.4, 0.13, 0.49], [0.4, 0.13, 0.49], [0.78, 0.13, 0.46]], 0.02, BRASS, M, 20, 8);
+  tube(g, [[-0.78, 0.13, 0.40], [-0.4, 0.13, 0.425], [0.4, 0.13, 0.425], [0.78, 0.13, 0.40]], 0.02, BRASS, M, 20, 8);
   for (const x of [-0.64, 0.64]) {
-    tube(g, [[x, 0.13, 0.47], [x, 0.16, 0.42], [x, 0.2, 0.37]], 0.014, BRASS, M, 8, 6);
+    tube(g, [[x, 0.13, 0.41], [x, 0.16, 0.37], [x, 0.2, 0.33]], 0.014, BRASS, M, 8, 6);
   }
-  // Pickup tray on its bracket shelf (rack cups sit at y = 0.66, z = 0.5).
-  rbox(g, 0.74, 0.04, 0.19, 0.012, OAK, 0, 0.573, 0.5, W);
+  // Pickup tray on its bracket shelf (rack cups sit at y = 0.66, z = 0.41).
+  rbox(g, 0.74, 0.04, 0.16, 0.012, OAK, 0, 0.573, 0.405, W);
   for (const x of [-0.3, 0.3]) {
-    rbox(g, 0.035, 0.16, 0.035, 0.01, IRON, x, 0.49, 0.45, { ...P, rx: 0.5 });
+    rbox(g, 0.035, 0.16, 0.035, 0.01, IRON, x, 0.48, 0.36, P);
   }
-  rbox(g, 0.68, 0.024, 0.155, 0.01, WALNUT, 0, 0.604, 0.5, W);
-  for (const x of [-0.335, 0.335]) rbox(g, 0.022, 0.03, 0.17, 0.008, BRASS, x, 0.615, 0.5, M);
+  rbox(g, 0.68, 0.024, 0.135, 0.01, WALNUT, 0, 0.604, 0.405, W);
+  for (const x of [-0.335, 0.335]) rbox(g, 0.022, 0.03, 0.145, 0.008, BRASS, x, 0.615, 0.405, M);
 
   // Copper kettle.
   const k = new THREE.Group();
@@ -375,11 +375,11 @@ function buildCashier(g: THREE.Group, item: PlacedItem): void {
   rbox(r, 0.11, 0.006, 0.055, 0.003, '#c6e4dc', -0.29, 0.176, 0.155, { ...P, mat: { emissive: 0x355f58, emissiveIntensity: 0.4 } });
   for (let i = 0; i < 3; i++) rbox(r, 0.024, 0.006, 0.024, 0.004, '#d9d5c8', -0.315 + i * 0.026, 0.176, 0.215, P);
   // Brass service bell.
-  lathe(r, [[0.001, 0], [0.055, 0], [0.06, 0.01], [0.05, 0.045], [0.03, 0.06], [0.01, 0.067], [0.001, 0.067]], BRASS, 0.36, 0.097, 0.24, 18, M);
-  sph(r, 0.015, BRASS, 0.36, 0.17, 0.24, 10, 8, M);
+  lathe(r, [[0.001, 0], [0.055, 0], [0.06, 0.01], [0.05, 0.045], [0.03, 0.06], [0.01, 0.067], [0.001, 0.067]], BRASS, 0.26, 0.097, 0.24, 18, M);
+  sph(r, 0.015, BRASS, 0.26, 0.17, 0.24, 10, 8, M);
   // Small stack of cups and pencil pot.
-  addCup(r, 0.4, 0.095, -0.18, { scale: 0.78, saucer: false });
-  const cup2 = cyl(r, 0.026, 0.02, 0.055, PORCELAIN, 0.4, 0.155, -0.18, 12, C);
+  addCup(r, 0.31, 0.095, -0.18, { scale: 0.6, saucer: false });
+  const cup2 = cyl(r, 0.022, 0.018, 0.045, PORCELAIN, 0.31, 0.145, -0.18, 12, C);
   void cup2;
   g.add(r);
 
@@ -482,11 +482,11 @@ function buildCouch(g: THREE.Group): void {
     g.add(c);
   }
   // Rolled arms made from capsules.
-  for (const x of [-0.89, 0.89]) {
+  for (const x of [-0.86, 0.86]) {
     rbox(g, 0.2, 0.44, 0.74, 0.06, TEAL_D, x, 0.47, 0.02, F);
-    const roll = capsule(g, 0.13, 0.5, TEAL_L, x, 0.66, 0.02, F, 12);
+    const roll = capsule(g, 0.105, 0.5, TEAL_L, x, 0.66, 0.02, F, 12);
     roll.rotation.x = Math.PI / 2;
-    const cap = sph(g, 0.115, TEAL, x, 0.66, 0.36, 12, 8, F);
+    const cap = sph(g, 0.1, TEAL, x, 0.66, 0.36, 12, 8, F);
     cap.scale.set(0.9, 1.05, 0.45);
     for (let i = 0; i < 4; i++) sph(g, 0.013, BRASS, x + (x > 0 ? 0.105 : -0.105), 0.56 - i * 0.012, 0.26 - i * 0.14, 8, 6, M);
   }
@@ -496,8 +496,8 @@ function buildCouch(g: THREE.Group): void {
   const p2 = rbox(g, 0.33, 0.32, 0.12, 0.06, '#e0b35a', 0.69, 0.75, -0.1, { ...F, rx: -0.2, rz: -0.14, ry: -0.3 });
   void p2;
   for (const x of [-0.62, 0.6]) sph(g, 0.018, BRASS, x, 0.77, 0.0, 8, 6, M);
-  rbox(g, 0.3, 0.07, 0.5, 0.03, CREAM, 0.87, 0.8, 0.04, F);
-  rbox(g, 0.31, 0.025, 0.46, 0.01, '#c97b56', 0.87, 0.84, 0.04, F);
+  rbox(g, 0.26, 0.07, 0.48, 0.03, CREAM, 0.8, 0.8, 0.04, F);
+  rbox(g, 0.27, 0.025, 0.44, 0.01, '#c97b56', 0.8, 0.84, 0.04, F);
 }
 
 function buildBooth(g: THREE.Group): void {
@@ -510,23 +510,23 @@ function buildBooth(g: THREE.Group): void {
   rbox(g, 0.62, 0.05, 0.46, 0.02, WALNUT_D, 0, 0.03, 0, W);
   // Two facing upholstered benches.
   for (const sign of [-1, 1]) {
-    const zc = sign * 0.75;
-    const zBack = sign * 0.995;
-    rbox(g, 1.82, 0.36, 0.44, 0.035, WALNUT, 0, 0.22, zc, WM);
-    rbox(g, 1.84, 0.058, 0.46, 0.018, OAK, 0, 0.42, zc, W);
-    rbox(g, 1.76, 0.14, 0.43, 0.055, '#c96f52', 0, 0.51, zc, F);
-    rbox(g, 1.72, 0.025, 0.38, 0.012, '#df8a6a', 0, 0.585, zc, F);
+    const zc = sign * 0.69;
+    const zBack = sign * 0.885;
+    rbox(g, 1.78, 0.36, 0.38, 0.035, WALNUT, 0, 0.22, zc, WM);
+    rbox(g, 1.8, 0.058, 0.4, 0.018, OAK, 0, 0.42, zc, W);
+    rbox(g, 1.72, 0.14, 0.37, 0.055, '#c96f52', 0, 0.51, zc, F);
+    rbox(g, 1.68, 0.025, 0.33, 0.012, '#df8a6a', 0, 0.585, zc, F);
     // Channel-tufted padded back facing the table.
-    rbox(g, 1.84, 0.86, 0.12, 0.035, WALNUT, 0, 0.88, zBack, WM);
+    rbox(g, 1.8, 0.86, 0.09, 0.035, WALNUT, 0, 0.88, zBack, WM);
     for (let i = 0; i < 4; i++) {
-      const x = -0.66 + i * 0.44;
-      rbox(g, 0.39, 0.68, 0.11, 0.045, '#c96f52', x, 0.88, zBack - sign * 0.075, F);
-      rbox(g, 0.33, 0.6, 0.03, 0.016, '#df8a6a', x, 0.88, zBack - sign * 0.132, F);
-      sph(g, 0.02, WALNUT_D, x, 1.1, zBack - sign * 0.15, 8, 6, F);
-      sph(g, 0.02, WALNUT_D, x, 0.66, zBack - sign * 0.15, 8, 6, F);
+      const x = -0.64 + i * 0.427;
+      rbox(g, 0.38, 0.68, 0.09, 0.045, '#c96f52', x, 0.88, zBack - sign * 0.055, F);
+      rbox(g, 0.32, 0.6, 0.025, 0.016, '#df8a6a', x, 0.88, zBack - sign * 0.11, F);
+      sph(g, 0.02, WALNUT_D, x, 1.1, zBack - sign * 0.125, 8, 6, F);
+      sph(g, 0.02, WALNUT_D, x, 0.66, zBack - sign * 0.125, 8, 6, F);
     }
-    rbox(g, 1.88, 0.075, 0.18, 0.028, OAK, 0, 1.335, zBack, W);
-    box(g, 1.8, 0.012, 0.012, BRASS, 0, 1.3, zBack - sign * 0.085, M);
+    rbox(g, 1.84, 0.075, 0.13, 0.028, OAK, 0, 1.335, zBack, W);
+    box(g, 1.76, 0.012, 0.012, BRASS, 0, 1.3, zBack - sign * 0.07, M);
     for (const x of [-0.8, 0.8]) {
       rbox(g, 0.06, 0.2, 0.06, 0.018, WALNUT_D, x, 0.08, zc, W);
     }
@@ -605,10 +605,10 @@ function buildChopping(g: THREE.Group): void {
   // Hanging herb bundle on a small hook.
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * 0.7 - 0.35;
-    leaf(g, 0.25, 0.1, i % 2 ? '#5f8a58' : '#739c64', 0.35 + Math.sin(a) * 0.06, 1.08, 0.2, 0.4, Math.PI - a, 0.2, { surface: 'foliage' });
+    leaf(g, 0.2, 0.085, i % 2 ? '#5f8a58' : '#739c64', 0.24 + Math.sin(a) * 0.04, 1.08, 0.2, 0.4, Math.PI - a, 0.2, { surface: 'foliage' });
   }
-  tube(g, [[0.35, 1.34, 0.2], [0.35, 1.28, 0.2], [0.35, 1.2, 0.2]], 0.014, OAK_L, W, 8, 6);
-  sph(g, 0.025, BRASS, 0.35, 1.1, 0.2, 10, 8, M);
+  tube(g, [[0.24, 1.34, 0.2], [0.24, 1.28, 0.2], [0.24, 1.2, 0.2]], 0.014, OAK_L, W, 8, 6);
+  sph(g, 0.025, BRASS, 0.24, 1.1, 0.2, 10, 8, M);
 }
 
 function buildGrinder(g: THREE.Group): void {
@@ -790,16 +790,13 @@ function buildStorage(g: THREE.Group): void {
   c.position.y = 0.02;
   rbox(c, 0.84, 0.07, 0.8, 0.018, WALNUT_D, 0, 0.035, 0, W);
   const slatCols = [OAK_L, OAK, '#c08f5c'];
-  for (const [side, sx, sz, sw, sd] of [
-    [0, 0, 0.39, 0.8, 0.035],
-    [1, 0, -0.39, 0.8, 0.035],
-    [2, 0.39, 0, 0.035, 0.8],
-    [3, -0.39, 0, 0.035, 0.8],
-  ] as [number, number, number, number, number][]) {
-    for (let i = 0; i < 4; i++) {
-      const yy = 0.12 + i * 0.175;
-      rbox(c, sw, 0.15, sd, 0.012, slatCols[(i + side) % 3], sx, yy, sz, side < 2 ? W : { ...W, ry: Math.PI / 2, sx: 0.035 / sw, sz: sw / 0.045 });
-    }
+  for (let i = 0; i < 4; i++) {
+    const yy = 0.12 + i * 0.175;
+    // Front and back slats run along X; side slats run along Z.
+    rbox(c, 0.8, 0.15, 0.035, 0.012, slatCols[i % 3], 0, yy, 0.39, W);
+    rbox(c, 0.8, 0.15, 0.035, 0.012, slatCols[(i + 1) % 3], 0, yy, -0.39, W);
+    rbox(c, 0.035, 0.15, 0.74, 0.012, slatCols[(i + 2) % 3], 0.39, yy, 0, W);
+    rbox(c, 0.035, 0.15, 0.74, 0.012, slatCols[(i + 3) % 3], -0.39, yy, 0, W);
   }
   for (const x of [-0.385, 0.385]) {
     for (const z of [-0.385, 0.385]) {
@@ -810,8 +807,8 @@ function buildStorage(g: THREE.Group): void {
     }
   }
   // Rope handles.
-  for (const x of [-0.43, 0.43]) {
-    tube(c, [[x, 0.6, -0.11], [x + (x > 0 ? 0.055 : -0.055), 0.55, 0], [x, 0.6, 0.11]], 0.018, '#c8a876', F, 14, 7);
+  for (const x of [-0.405, 0.405]) {
+    tube(c, [[x, 0.6, -0.11], [x + (x > 0 ? 0.065 : -0.065), 0.55, 0], [x, 0.6, 0.11]], 0.018, '#c8a876', F, 14, 7);
   }
   // Open hinged lid.
   const lid = new THREE.Group();
@@ -1210,8 +1207,8 @@ function buildBotDock(g: THREE.Group, accent: string): void {
     rbox(g, 0.09, 0.16, 0.09, 0.025, '#515c62', x, 0.1, z, M);
     rbox(g, 0.07, 0.03, 0.07, 0.01, accent, x, 0.19, z, { ...P, mat: { emissive: accent, emissiveIntensity: 0.25 } });
   }
-  tube(g, [[0.27, 0.075, -0.29], [0.35, 0.055, -0.37], [0.43, 0.045, -0.46], [0.38, 0.04, -0.55]], 0.022, '#24292c', P, 18, 7);
-  rbox(g, 0.14, 0.04, 0.07, 0.012, '#333b3f', 0.36, 0.03, -0.57, P);
+  tube(g, [[0.22, 0.075, -0.27], [0.3, 0.055, -0.34], [0.35, 0.045, -0.39], [0.28, 0.04, -0.43]], 0.02, '#24292c', P, 14, 6);
+  rbox(g, 0.12, 0.038, 0.06, 0.012, '#333b3f', 0.26, 0.03, -0.44, P);
 }
 
 function buildPrepRobot(g: THREE.Group): void {

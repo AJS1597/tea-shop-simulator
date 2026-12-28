@@ -1044,11 +1044,28 @@ export class GameCore {
       bill,
       changeDue,
       generated,
+      unitCount: lines.reduce((a, l) => a + l.qty, 0),
+      scanned: [],
     };
     rt.payment = payment;
     c.state = 'paying';
     this.emit('paymentOpen', { paymentId: payment.id, method });
     return { ok: true, payment };
+  }
+
+  scanPaymentItem(unit = -1): ActionResult {
+    const p = this.runtime.payment;
+    if (!p) return fail('nothing');
+    if (p.scanned.length >= p.unitCount) return fail('nothing');
+    let idx = unit;
+    if (idx < 0) {
+      idx = 0;
+      while (idx < p.unitCount && p.scanned.includes(idx)) idx += 1;
+    }
+    if (!Number.isInteger(idx) || idx < 0 || idx >= p.unitCount) return fail('no_match');
+    if (p.scanned.includes(idx)) return fail('no_match');
+    p.scanned.push(idx);
+    return ok;
   }
 
   closePayment(): ActionResult {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pbrMaterial, type PbrOptions, type SurfaceKind } from './materials';
+import { pbrMaterial, vertexColorPbrMaterial, type PbrOptions, type SurfaceKind } from './materials';
 
 /**
  * Shared geometry and modelling helpers used by the detailed prop builders.
@@ -193,13 +193,25 @@ export function leaf(parent: THREE.Object3D, length: number, width: number, colo
 }
 
 /**
- * Merges opaque child meshes by material into one mesh per material. Keeps
- * transparent parts, decals and contact shadows separate for correct blending.
+ * Merges static child meshes by material. Plain standard materials are merged
+ * across colours using vertex colours, cutting draw calls on dense props. Keeps
+ * glass, decals and other transparent parts separate for correct blending.
  */
 export function bakeStatic(root: THREE.Group): THREE.Group {
   root.updateMatrixWorld(true);
   const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const buckets = new Map<string, { material: THREE.Material; cast: boolean; receive: boolean; renderOrder: number; geos: THREE.BufferGeometry[]; meshes: THREE.Mesh[] }>();
+  const buckets = new Map<
+    string,
+    {
+      material: THREE.Material;
+      cast: boolean;
+      receive: boolean;
+      renderOrder: number;
+      vc: boolean;
+      geos: THREE.BufferGeometry[];
+      meshes: THREE.Mesh[];
+    }
+  >();
   const rel = new THREE.Matrix4();
 
   root.traverse((o) => {
@@ -211,19 +223,34 @@ export function bakeStatic(root: THREE.Group): THREE.Group {
     if (o.userData.keepSeparate) return;
     if (o.userData.noShadow && !isContact) return;
     if (!o.geometry.getAttribute('position') || !o.geometry.getAttribute('normal')) return;
-    const key = `${material.uuid}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
+
+    const vcKey = !isContact && material.userData.vcKey ? String(material.userData.vcKey) : '';
+    const vc = vcKey !== '' && (material as THREE.MeshStandardMaterial).isMeshStandardMaterial === true;
+    const matKey = vc ? `vc:${vcKey}` : material.uuid;
+    const key = `${matKey}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
     let b = buckets.get(key);
     if (!b) {
-      b = { material, cast: o.castShadow, receive: o.receiveShadow, renderOrder: o.renderOrder, geos: [], meshes: [] };
+      b = { material, cast: o.castShadow, receive: o.receiveShadow, renderOrder: o.renderOrder, vc, geos: [], meshes: [] };
       buckets.set(key, b);
     }
     rel.multiplyMatrices(rootInv, o.matrixWorld);
-    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(rel);
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
     }
     if (!g.getAttribute('uv')) g.setAttribute('uv', MATERIAL_SIDE_UV.clone());
+    if (vc) {
+      const col = (material as THREE.MeshStandardMaterial).color;
+      const count = g.getAttribute('position').count;
+      const arr = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        arr[i * 3] = col.r;
+        arr[i * 3 + 1] = col.g;
+        arr[i * 3 + 2] = col.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    }
     b.geos.push(g);
     b.meshes.push(o);
   });
@@ -240,11 +267,12 @@ export function bakeStatic(root: THREE.Group): THREE.Group {
     if (!merged) continue;
     merged.computeBoundingBox();
     merged.computeBoundingSphere();
-    const mesh = new THREE.Mesh(merged, b.material);
+    const outMat = b.vc ? vertexColorPbrMaterial(b.material as THREE.MeshStandardMaterial) : b.material;
+    const mesh = new THREE.Mesh(merged, outMat);
     mesh.castShadow = b.cast;
     mesh.receiveShadow = b.receive;
     mesh.renderOrder = b.renderOrder;
-    mesh.name = `baked:${b.material.name}`;
+    mesh.name = `baked:${outMat.name}`;
     mesh.userData.baked = true;
     // Small trims keep their contact shadow but skip the sun shadow pass.
     if (mesh.castShadow && merged.boundingBox) {

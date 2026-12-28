@@ -29,7 +29,7 @@ import { canUseSave, isSaveSafe, loadState, saveState } from '../game/save';
 import type { IngredientId, ItemType, PackId, PrepKind, UpgradeId } from '../game/types';
 import { seatList } from '../game/grid';
 import { World } from '../world/World';
-import type { WorldHit } from '../world/World';
+import type { PaymentView, WorldHit } from '../world/World';
 import { GameAudio } from '../world/audio';
 import { mountMinigame } from './minigames';
 import type { MiniController, MiniKind } from './minigames';
@@ -42,7 +42,6 @@ import {
   minigameScreen,
   onlineScreen,
   pauseScreen,
-  paymentScreen,
   plannerScreen,
   prepChooserScreen,
   seedScreen,
@@ -97,7 +96,6 @@ type Overlay =
       reserve: number;
       gardenCrop: IngredientId | null;
     }
-  | { kind: 'payment'; cashierUid: string; tray: number[]; hint: number[] | null; cardTapAt: number | null }
   | { kind: 'teabar'; barUid: string; orderId: number | null }
   | { kind: 'seed'; plotUid: string }
   | { kind: 'prepChooser'; prepKind: PrepKind; matches: IngredientId[] }
@@ -118,12 +116,9 @@ interface PlannerInfo {
   seats: string | null;
 }
 
-const HINT_ORDER = [500, 100, 25, 10, 5, 1];
-
 function isQuickOverlay(ov: Overlay | null): boolean {
   if (!ov) return false;
   return (
-    ov.kind === 'payment' ||
     ov.kind === 'teabar' ||
     ov.kind === 'minigame' ||
     ov.kind === 'seed' ||
@@ -155,7 +150,8 @@ export class App {
   private mini: MiniController | null = null;
   private pendingLevelUps: number[] = [];
   private localNotice: { text: string; until: number } | null = null;
-  private cardTimer: number | null = null;
+  private payUi: PaymentView | null = null;
+  private payTimer: number | null = null;
   private refillActive = false;
   private refillAccum = 0;
 
@@ -260,6 +256,7 @@ export class App {
       }
     }
     this.updateRefill(dt);
+    this.reconcilePayment();
     this.handleAutoTransitions();
     this.world.frame(dt);
     this.updateHud();
@@ -375,6 +372,7 @@ export class App {
   }
 
   private afterAction(): void {
+    this.world.invalidateAim();
     this.drainEvents();
     this.saveIfPossible();
     this.updateHud();
@@ -447,10 +445,6 @@ export class App {
     if (this.mini && (!next || next.kind !== 'minigame')) {
       this.mini.destroy();
       this.mini = null;
-    }
-    if (this.cardTimer !== null && prev?.kind === 'payment' && (!next || next.kind !== 'payment')) {
-      window.clearTimeout(this.cardTimer);
-      this.cardTimer = null;
     }
     this.overlay = next;
     if (!next && this.core.canOpenSummary()) {
@@ -538,9 +532,6 @@ export class App {
         break;
       case 'autoorder':
         html = autoOrderScreen(this.autoOrderView(ov));
-        break;
-      case 'payment':
-        html = this.paymentHtml();
         break;
       case 'teabar':
         html = teaBarScreen(this.teabarView(ov));
@@ -712,7 +703,6 @@ export class App {
     else if (ov.kind === 'autoorder') this.handleAutoOrderAction(action, key, ov);
     else if (ov.kind === 'upgrades') this.handleUpgradesAction(action, key, ov);
     else if (ov.kind === 'settings') this.handleSettingsAction(action, key, ov);
-    else if (ov.kind === 'payment') this.handlePaymentAction(action, key, ov);
     else if (ov.kind === 'teabar') this.handleTeabarAction(action, key, ov);
     else if (ov.kind === 'seed') this.handleSeedAction(action, key, ov);
     else if (ov.kind === 'prepChooser') this.handlePrepChooserAction(action, key, ov);
@@ -848,6 +838,7 @@ export class App {
   }
 
   private quitToTitle(): void {
+    this.clearPaymentUi();
     if (isSaveSafe(this.core.state)) this.saveIfPossible();
     const saved = loadState();
     if (saved) {
@@ -900,6 +891,7 @@ export class App {
     if (st.day === 1 && !st.flags.tutorialDone) {
       if (st.phase === 'morning') return copy.tutorial.openShop;
       if (st.phase === 'open') {
+        if (rt.payment) return copy.tutorial.pay;
         const front = st.items.some((it) => it.type === 'cashier' && this.core.frontWaiting(it.uid));
         const orders = rt.orders;
         if (orders.length === 0) return front ? copy.tutorial.takeOrder : null;
@@ -1040,6 +1032,38 @@ export class App {
     const st = this.core.state;
     const rt = this.core.runtime;
     if (st.phase !== 'morning' && st.phase !== 'open' && st.phase !== 'closing') return null;
+
+    const p = rt.payment;
+    if (p) {
+      const ui = this.payUi && this.payUi.paymentId === p.id ? this.payUi : null;
+      const allScanned = p.scanned.length >= p.unitCount;
+      if (hit.type === 'pay-item') {
+        if (p.scanned.includes(hit.unit)) return null;
+        return this.enabled(copy.prompts.scanItem, () => {
+          const res = this.core.scanPaymentItem(hit.unit);
+          if (res.ok) {
+            this.audio.play('click');
+            this.afterAction();
+          }
+        });
+      }
+      if (hit.type === 'pay-card') {
+        if (p.method !== 'card' || !allScanned || !ui || ui.cardTapped) return null;
+        return this.enabled(copy.prompts.tapCard, () => this.tapPaymentCard());
+      }
+      if (hit.type === 'pay-cash') {
+        if (p.method !== 'cash' || !allScanned || !ui || ui.cashTaken) return null;
+        return this.enabled(copy.prompts.takeCash(copy.payment.key(p.bill)), () => this.takePaymentCash());
+      }
+      if (hit.type === 'pay-change') {
+        if (p.method !== 'cash' || !ui || !ui.cashTaken) return null;
+        return this.enabled(copy.prompts.takeChange(copy.payment.key(hit.value)), () => this.takePaymentChange(hit.value));
+      }
+      if (hit.type === 'pay-clear-change') {
+        if (!ui || ui.tray.length === 0) return null;
+        return this.enabled(copy.prompts.takeBackChange, () => this.takeBackChange());
+      }
+    }
 
     if (hit.type === 'sign') {
       if (st.phase === 'morning') {
@@ -1273,6 +1297,10 @@ export class App {
     const ov = this.overlay;
     const now = performance.now();
     if (!ov) {
+      if (this.core.runtime.payment) {
+        this.cancelPayment();
+        return;
+      }
       this.setOverlay({ kind: 'pause' });
       return;
     }
@@ -1306,10 +1334,6 @@ export class App {
         } else {
           this.closeToPlayNoLock();
         }
-        return;
-      case 'payment':
-        this.core.closePayment();
-        this.closeToPlayNoLock();
         return;
       case 'teabar':
       case 'seed':
@@ -1394,103 +1418,143 @@ export class App {
   }
 
   // ------------------------------------------------------------------
-  // Payment
+  // Payment (diegetic: all interaction happens on the register)
   // ------------------------------------------------------------------
 
   private openPaymentFor(cashierUid: string): void {
     const res = this.core.openPayment(cashierUid);
     if (!res.ok) return;
-    this.setOverlay({ kind: 'payment', cashierUid, tray: [], hint: null, cardTapAt: null });
+    this.payUi = {
+      paymentId: res.payment.id,
+      cashTaken: false,
+      tray: [],
+      cardTapped: false,
+    };
+    this.world.setPaymentView(this.payUi);
+    this.audio.play('click');
+    this.afterAction();
   }
 
-  private paymentHtml(): string {
-    const p = this.core.runtime.payment;
-    if (!p) {
-      // Nothing to pay: leave the quick panel on the next turn.
-      window.setTimeout(() => {
-        if (this.overlay?.kind === 'payment') this.closeToPlayNoLock();
-      }, 0);
-      return '<div class="overlay is-quick"></div>';
+  private syncPaymentView(): void {
+    this.world.setPaymentView(this.payUi ? { ...this.payUi, tray: [...this.payUi.tray] } : null);
+    this.world.invalidateAim();
+  }
+
+  private clearPaymentTimer(): void {
+    if (this.payTimer !== null) {
+      window.clearTimeout(this.payTimer);
+      this.payTimer = null;
     }
-    const ov = this.overlay;
-    if (!ov || ov.kind !== 'payment') return '';
-    const traySum = ov.tray.reduce((a, b) => a + b, 0);
-    const name =
-      p.kind === 'tea'
-        ? copy.payment.teaName
-        : p.items
-            .map((l) => copy.payment.packLine(copy.packNames[l.pack ?? 'gentle'], l.qty))
-            .join(', ');
-    return paymentScreen({
-      name,
-      total: p.total,
-      bill: p.bill,
-      method: p.method,
-      changeDue: p.changeDue,
-      tray: ov.tray,
-      traySum,
-      remaining: Math.max(0, p.changeDue - traySum),
-      hint: ov.hint && ov.hint.length > 0 ? ov.hint : null,
-      approved: ov.cardTapAt !== null,
-    });
   }
 
-  private handlePaymentAction(
-    action: string,
-    key: string | undefined,
-    ov: Extract<Overlay, { kind: 'payment' }>,
-  ): void {
+  private clearPaymentUi(): void {
+    this.clearPaymentTimer();
+    this.payUi = null;
+    this.world.setPaymentView(null);
+  }
+
+  private reconcilePayment(): void {
+    const p = this.core.runtime.payment;
+    if (this.payUi && (!p || p.id !== this.payUi.paymentId)) {
+      this.clearPaymentTimer();
+      this.payUi = null;
+      this.world.setPaymentView(null);
+    }
+  }
+
+  private cancelPayment(): void {
+    this.clearPaymentUi();
+    this.core.closePayment();
+    this.audio.play('click');
+    this.afterAction();
+  }
+
+  private tapPaymentCard(): void {
+    const p = this.core.runtime.payment;
+    const ui = this.payUi;
+    if (!p || !ui || p.id !== ui.paymentId || p.method !== 'card' || ui.cardTapped) return;
+    if (p.scanned.length < p.unitCount) return;
+    ui.cardTapped = true;
+    this.syncPaymentView();
+    this.audio.play('click');
+    this.updateHud();
+    const id = p.id;
+    this.clearPaymentTimer();
+    this.payTimer = window.setTimeout(() => {
+      this.payTimer = null;
+      const cur = this.core.runtime.payment;
+      if (!cur || cur.id !== id || !this.payUi || this.payUi.paymentId !== id) return;
+      const res = this.core.payCard();
+      if (res.ok) {
+        this.audio.play('pay');
+        this.world.flashRegisterPaid(cur.cashierUid, cur.total);
+        this.clearPaymentUi();
+        this.afterAction();
+      } else {
+        if (this.payUi) this.payUi.cardTapped = false;
+        this.syncPaymentView();
+      }
+    }, 650);
+  }
+
+  private takePaymentCash(): void {
+    const p = this.core.runtime.payment;
+    const ui = this.payUi;
+    if (!p || !ui || p.id !== ui.paymentId || p.method !== 'cash' || ui.cashTaken) return;
+    if (p.scanned.length < p.unitCount) return;
+    ui.cashTaken = true;
+    this.syncPaymentView();
+    this.audio.play('click');
+    if (p.changeDue === 0) {
+      const id = p.id;
+      this.clearPaymentTimer();
+      this.payTimer = window.setTimeout(() => {
+        this.payTimer = null;
+        const cur = this.core.runtime.payment;
+        if (!cur || cur.id !== id || !this.payUi || this.payUi.paymentId !== id) return;
+        this.finishPaymentCash(0);
+      }, 480);
+    }
+    this.afterAction();
+  }
+
+  private takePaymentChange(value: number): void {
+    const p = this.core.runtime.payment;
+    const ui = this.payUi;
+    if (!p || !ui || p.id !== ui.paymentId || p.method !== 'cash' || !ui.cashTaken) return;
+    if (!(copy.payment.drawer as readonly number[]).includes(value)) return;
+    const sum = ui.tray.reduce((a, b) => a + b, 0);
+    if (sum + value > p.changeDue) {
+      this.audio.play('bad');
+      this.flashNotice(copy.payment.overTip);
+      return;
+    }
+    ui.tray.push(value);
+    this.syncPaymentView();
+    this.audio.play('click');
+    const next = sum + value;
+    if (next === p.changeDue) this.finishPaymentCash(next);
+    else this.afterAction();
+  }
+
+  private takeBackChange(): void {
+    const ui = this.payUi;
+    if (!ui || ui.tray.length === 0) return;
+    ui.tray = [];
+    this.syncPaymentView();
+    this.audio.play('click');
+    this.afterAction();
+  }
+
+  private finishPaymentCash(sum: number): void {
     const p = this.core.runtime.payment;
     if (!p) return;
-    if (action === 'pay-add') {
-      const c = Number(key);
-      const sum = ov.tray.reduce((a, b) => a + b, 0);
-      if (!Number.isFinite(c) || sum + c > p.changeDue) return;
-      if (!(copy.payment.drawer as readonly number[]).includes(c)) return;
-      ov.tray.push(c);
-      this.renderOverlay();
-    } else if (action === 'pay-remove') {
-      const idx = Number(key);
-      if (idx >= 0 && idx < ov.tray.length) {
-        ov.tray.splice(idx, 1);
-        this.renderOverlay();
-      }
-    } else if (action === 'pay-clear') {
-      ov.tray = [];
-      ov.hint = null;
-      this.renderOverlay();
-    } else if (action === 'pay-hint') {
-      let rem = p.changeDue;
-      const h: number[] = [];
-      for (const c of HINT_ORDER) {
-        while (rem >= c) {
-          h.push(c);
-          rem -= c;
-        }
-      }
-      ov.hint = h;
-      this.renderOverlay();
-    } else if (action === 'pay-give') {
-      const sum = ov.tray.reduce((a, b) => a + b, 0);
-      if (sum !== p.changeDue) return;
-      const res = this.core.payCash(sum);
-      if (res.ok) this.audio.play('pay');
-      this.closeToPlay(true);
-    } else if (action === 'pay-card') {
-      if (ov.cardTapAt !== null || p.method !== 'card') return;
-      const stamp = performance.now();
-      ov.cardTapAt = stamp;
-      this.renderOverlay();
-      this.cardTimer = window.setTimeout(() => {
-        this.cardTimer = null;
-        const cur = this.overlay;
-        if (!cur || cur.kind !== 'payment' || cur.cardTapAt !== stamp) return;
-        const res = this.core.payCard();
-        if (res.ok) this.audio.play('pay');
-        this.setOverlay(null);
-        this.afterOverlayClosed();
-      }, 520);
-    }
+    const res = this.core.payCash(sum);
+    if (!res.ok) return;
+    this.audio.play('pay');
+    this.world.flashRegisterPaid(p.cashierUid, p.total);
+    this.clearPaymentUi();
+    this.afterAction();
   }
 
   // ------------------------------------------------------------------

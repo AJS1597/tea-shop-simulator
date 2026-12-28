@@ -456,8 +456,39 @@ export function pbrMaterial(color: string | number, opts: PbrOptions = {}): THRE
       ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat, clearcoatRoughness: clearcoatRoughness ?? 0.2 })
       : new THREE.MeshStandardMaterial(base);
   mat.name = `${kind}:${normalizeColor(color)}`;
+  // Plain standard materials can merge across colours at bake time by moving colour into vertex data.
+  const mergeKeys = new Set(['metalness', 'roughness', 'envMapIntensity']);
+  const simple =
+    clearcoat === undefined &&
+    params.vertexColors !== true &&
+    params.map === undefined &&
+    params.alphaMap === undefined &&
+    params.emissive === undefined &&
+    params.transparent === undefined &&
+    params.alphaTest === undefined &&
+    params.opacity === undefined &&
+    params.side === undefined &&
+    Object.keys(params).every((k) => params[k as keyof THREE.MeshStandardMaterialParameters] === undefined || mergeKeys.has(k));
+  if (simple) {
+    mat.userData.vcKey = `${kind}|${normalStrength ?? ''}|${optionKey}`;
+    mat.userData.vc = { kind, normalStrength, params: { ...params } };
+  }
   materialCache.set(key, mat);
   return mat;
+}
+
+/** Builds (or reuses) the white vertex-coloured variant of a plain surface material. */
+export function vertexColorPbrMaterial(source: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const info = source.userData.vc as
+    | { kind: SurfaceKind; normalStrength?: number; params: Record<string, unknown> }
+    | undefined;
+  if (!info) return source;
+  return pbrMaterial('#ffffff', {
+    surface: info.kind,
+    ...(info.normalStrength !== undefined ? { normalStrength: info.normalStrength } : {}),
+    ...(info.params as PbrOptions),
+    vertexColors: true,
+  });
 }
 
 const tintedMaterialCache = new Map<string, THREE.MeshStandardMaterial>();

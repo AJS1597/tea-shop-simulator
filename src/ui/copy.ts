@@ -285,11 +285,11 @@ export const copy = {
         'Serve the tea to the seated customer with a matching order number.',
       ],
       pay: [
-        'Click the Cashier to open the payment panel.',
-        'For a card, click Tap card.',
-        'For cash, read the bill handed and the change due.',
-        'Click bills and coins until the tray equals the change due.',
-        'Click Give change. Change is always available.',
+        'Aim at the Cashier and press E or click to start the sale.',
+        'Scan each item on the counter: aim at it and press E or click. The register shows the price.',
+        'Card: click the card the customer holds out to tap it.',
+        'Cash: click the bill the customer holds out. The drawer opens.',
+        'Read the change on the register, then click coins and bills in the drawer to make it. Click the dish to take change back. Press Esc to cancel.',
       ],
       packs: [
         'Buy tea bag packs in cases of 6 at the Online Store.',
@@ -324,7 +324,7 @@ export const copy = {
     diagrams: {
       controls: ['W A S D', 'Mouse', 'E · Act', 'B · Planner', 'Esc · Pause'],
       serve: ['Order', 'Gather', 'Prepare', 'Brew', 'Serve'],
-      pay: ['Bill handed', '− Total', 'Change due', 'Give change'],
+      pay: ['Scan items', 'Register price', 'Card · tap', 'Cash · drawer', 'Count change'],
       packs: ['Online Store', 'Delivery box', 'Stock', 'Retail Shelf', 'Shopper'],
       build: ['Catalog', 'Ghost', 'Place', 'Move', 'Sell'],
       grow: ['Seed', 'Water', 'Wait a night', 'Fertilize', 'Harvest'],
@@ -333,7 +333,7 @@ export const copy = {
     } as Record<string, string[]>,
     topicTips: {
       serve: 'A wrong tea refunds half the price. A customer who runs out of time refunds the full price.',
-      pay: 'Tips are paid when the tea is served correctly.',
+      pay: 'The register shows the price as you scan. For cash, the drawer opens and the register shows the change still due.',
       packs: 'If a shelf is empty, a shopper may take another kind or leave without buying.',
       grow: 'A planted plot advances one stage after each night it was watered. It never dies.',
       automate: 'The Auto-Cashier takes orders and payment. The robot chain needs every step connected.',
@@ -361,7 +361,8 @@ export const copy = {
 
   tutorial: {
     openShop: 'Open the shop at the door sign · E',
-    takeOrder: 'Take the order and payment at the Cashier · E',
+    takeOrder: 'Take the order at the Cashier · E',
+    pay: 'Scan the item, then take the card or cash · E',
     takeCup: 'Take the tea from the Tea Bar pickup rack · E',
     takeIngredients: 'Take ingredients from the Storage Crate · E',
     prepare: 'Prepare the ingredients at a station · E',
@@ -380,6 +381,11 @@ export const copy = {
     serveTea: 'Serve tea',
     takeOrder: 'Take order',
     checkout: 'Check out',
+    scanItem: 'Scan item',
+    tapCard: 'Tap card',
+    takeCash: (label: string) => `Take cash · ${label}`,
+    takeChange: (label: string) => `Take change · ${label}`,
+    takeBackChange: 'Take back change',
     mixTea: 'Mix tea',
     openStockroom: 'Open Stockroom',
     openShelf: 'Open shelf',

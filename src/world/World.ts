@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { GameCore } from '../game/core';
-import { BACK_TAP, DELIVERY_MAT, blockedKey, blockedCells, footprintSize, roomDims, shopWidth } from '../game/grid';
-import { ITEM_DEFS, PACK_IDS, SHOP_H } from '../game/config';
-import type { ItemType, RoomId } from '../game/types';
+import { BACK_TAP, DELIVERY_MAT, blockedKey, blockedCells, footprintSize, itemCenter, queueCells, roomDims, seatList, shopWidth, type SeatInfo } from '../game/grid';
+import { ITEM_DEFS, PACKS, PACK_IDS, SHOP_H } from '../game/config';
+import type { ItemType, PackId, PaymentRuntime, RoomId } from '../game/types';
 import { copy } from '../ui/copy';
 import {
   buildBot,
@@ -17,7 +17,7 @@ import {
   backFloorTexture,
 } from './builders';
 import { createHdriEnvironment, type HdriEnvironment } from './environment';
-import { bakeStatic, box as kbox, capsule, cyl as kcyl, lathe, leaf, rbox, ring, sph, tube, type Place } from './modelKit';
+import { bakeStatic, box as kbox, capsule, cyl as kcyl, lathe, leaf, rbox, ring, sph, torus, tube, type Place } from './modelKit';
 import { PostFX } from './postfx';
 import {
   asphaltMaterial,
@@ -35,6 +35,8 @@ import {
   type PbrOptions,
 } from './materials';
 
+const fmtCents = (c: number): string => `$${(Math.round(c) / 100).toFixed(2)}`;
+
 export type WorldMode = 'title' | 'play' | 'planner';
 
 export type WorldHit =
@@ -43,7 +45,19 @@ export type WorldHit =
   | { type: 'box'; boxId: number }
   | { type: 'cup'; orderId: number }
   | { type: 'sign' }
-  | { type: 'tap' };
+  | { type: 'tap' }
+  | { type: 'pay-item'; unit: number }
+  | { type: 'pay-card' }
+  | { type: 'pay-cash' }
+  | { type: 'pay-change'; value: number }
+  | { type: 'pay-clear-change' };
+
+export interface PaymentView {
+  paymentId: number;
+  cashTaken: boolean;
+  tray: number[];
+  cardTapped: boolean;
+}
 
 export interface PlannerState {
   room: RoomId;
@@ -75,6 +89,7 @@ interface CustomerVisual {
   lastX: number;
   lastZ: number;
   facing: number;
+  seated: boolean;
 }
 
 interface BoxVisual {
@@ -116,6 +131,10 @@ export class World {
   private renderScale = 1;
   private frameAvg = 0;
   private qualityTimer = 0;
+  private shadowTick = 0;
+  private centerHitCache: WorldHit | null = null;
+  private centerHitKey = '';
+  private centerHitAt = 0;
   private contactGeo = new THREE.CircleGeometry(1, 24);
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
@@ -143,6 +162,13 @@ export class World {
   private customerVisuals = new Map<string, CustomerVisual>();
   private boxVisuals: BoxVisual[] = [];
   private rackCups: THREE.Group | null = null;
+  private paymentRoot: THREE.Group | null = null;
+  private paymentSig = '';
+  private payView: PaymentView | null = null;
+  private heldPivot: THREE.Group | null = null;
+  private heldBase = new THREE.Vector3();
+  private paidFlashes = new Map<string, { total: number; until: number }>();
+  private payPlaneCache = new Map<string, THREE.PlaneGeometry>();
   private rackSig = '';
   private botVisuals = new Map<string, { group: THREE.Group; kind: string }>();
   private signPivot: THREE.Object3D | null = null;
@@ -206,6 +232,9 @@ export class World {
     this.renderer.toneMappingExposure = 0.86;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // The scene is mostly static; refresh the sun shadow every second frame instead of every frame.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
 
     const sunDirection = new THREE.Vector3(-9, 14, 12).normalize();
     this.hdri = createHdriEnvironment(this.renderer, sunDirection);
@@ -289,8 +318,13 @@ export class World {
     this.core = core;
     this.clearDynamicVisuals();
     this.resetPlayer();
+    this.invalidateAim();
+    this.shadowTick = 0;
     this.roomSig = '';
     this.signOpen = null;
+    this.paymentSig = 'reset';
+    this.payView = null;
+    this.paidFlashes.clear();
     this.sync(true);
     this.applyModeVisuals();
     this.postfx.reset();
@@ -298,6 +332,8 @@ export class World {
 
   setMode(mode: WorldMode): void {
     this.mode = mode;
+    this.invalidateAim();
+    this.shadowTick = 0;
     if (mode === 'planner') {
       this.exitLock();
       this.camCenter = { x: 0.5, z: -1 };
@@ -361,7 +397,7 @@ export class World {
   resize(): void {
     const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.25) * this.renderScale;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1) * this.renderScale;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.postfx.setSize(w, h, dpr);
@@ -1160,6 +1196,79 @@ export class World {
       }
     }
 
+    // Entry mat just inside the front door.
+    rbox(dress, 0.94, 0.016, 0.56, 0.03, '#3d6b60', -0.5, 0.012, 2.42, { surface: 'fabric', cast: false });
+    rbox(dress, 0.84, 0.006, 0.46, 0.02, '#c9a45c', -0.5, 0.023, 2.42, { surface: 'fabric', cast: false });
+    rbox(dress, 0.76, 0.006, 0.38, 0.02, '#e7d4ae', -0.5, 0.028, 2.42, { surface: 'fabric', cast: false });
+    for (let i = 0; i < 3; i++) {
+      leaf(dress, 0.14, 0.06, '#3d6b60', -0.5 + (i - 1) * 0.17, 0.032, 2.42, 0.55, 0.1, 0.05, { surface: 'fabric' });
+    }
+    // Potted herbs on the front window sill.
+    for (const [hx, sc, bloom] of [
+      [-3.04, 0.9, '#e8c14c'],
+      [-2.56, 1.05, '#d98a86'],
+      [-2.08, 0.82, '#f5efe0'],
+    ] as [number, number, string][]) {
+      const hy = 0.988;
+      lathe(dress, [[0.001, 0], [0.045, 0], [0.052, 0.012], [0.06, 0.085], [0.066, 0.095], [0.058, 0.1], [0.05, 0.085], [0.001, 0.02]], '#b56d4a', hx, hy, 2.86, 16, { surface: 'ceramic' });
+      rbox(dress, 0.115, 0.018, 0.115, 0.01, '#c9a45c', hx, hy + 0.096, 2.86, { surface: 'metal', cast: false });
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        leaf(dress, 0.14 * sc, 0.06 * sc, k % 2 ? '#5f8a58' : '#739c64', hx + Math.sin(a) * 0.025, hy + 0.13, 2.86 + Math.cos(a) * 0.02, a, 0.85, 0.15, { surface: 'foliage' });
+      }
+      sph(dress, 0.024, bloom, hx + 0.015, hy + 0.215 * sc, 2.86 + 0.012, 10, 8, { surface: 'foliage' });
+      sph(dress, 0.014, '#e8b84a', hx + 0.012, hy + 0.227 * sc, 2.86 + 0.012, 8, 6, { surface: 'foliage' });
+    }
+    // Wall clock on the east wall over the seating side.
+    {
+      const clock = new THREE.Group();
+      clock.position.set(xE - 0.045, 2.1, 0.95);
+      clock.rotation.y = -Math.PI / 2;
+      const faceTex = canvasTexture('art:clock', 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#f6ecd8';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#b9975b';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 116, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#3a3127';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = 1; i <= 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          ctx.save();
+          ctx.translate(w / 2 + Math.sin(a) * 92, h / 2 - Math.cos(a) * 92);
+          ctx.font = "700 26px Georgia, 'Times New Roman', serif";
+          ctx.fillText(String(i), 0, 2);
+          ctx.restore();
+        }
+        ctx.strokeStyle = '#2f2a22';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(w / 2, h / 2);
+        ctx.lineTo(w / 2 - 38, h / 2 - 28);
+        ctx.stroke();
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(w / 2, h / 2);
+        ctx.lineTo(w / 2 + 62, h / 2 - 48);
+        ctx.stroke();
+        ctx.fillStyle = '#b9975b';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 12, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      rbox(clock, 0.52, 0.52, 0.055, 0.04, '#7a5335', 0, 0, 0, WOODP);
+      torus(clock, 0.225, 0.03, '#c9a35a', 0, 0, 0.036, { surface: 'metal' }, 7, 30);
+      const face = new THREE.Mesh(new THREE.CircleGeometry(0.21, 28), paperMaterial(faceTex));
+      face.position.z = 0.034;
+      face.userData.noShadow = true;
+      clock.add(face);
+      dress.add(clock);
+    }
+
     markShadows(dress);
     bakeStatic(dress);
     walls.add(dress);
@@ -1700,6 +1809,8 @@ export class World {
   // ------------------------------------------------------------------
 
   private clearDynamicVisuals(): void {
+    this.removePaymentRoot();
+    this.paymentSig = '';
     for (const v of this.itemVisuals.values()) this.scene.remove(v.group);
     this.itemVisuals.clear();
     for (const v of this.customerVisuals.values()) this.scene.remove(v.group);
@@ -1719,7 +1830,15 @@ export class World {
     const { w, d } = footprintSize(item.type, item.rot as 0 | 1 | 2 | 3);
     const cw = cellWorld(item.room, item.x + (w - 1) / 2, item.z + (d - 1) / 2);
     group.position.set(cw.x, 0, cw.z);
-    group.rotation.y = -item.rot * (Math.PI / 2);
+    let yaw = -item.rot * (Math.PI / 2);
+    if (item.type === 'chair') {
+      // A chair always faces the table it is pushed up against.
+      const table = this.core.state.items.find(
+        (o) => o.type === 'table' && o.room === item.room && Math.abs(o.x - item.x) + Math.abs(o.z - item.z) === 1,
+      );
+      if (table) yaw = Math.atan2(table.x - item.x, table.z - item.z);
+    }
+    group.rotation.y = yaw;
   }
 
   private itemLocalToWorld(item: { room: RoomId; x: number; z: number; rot: number; type: ItemType }, lx: number, ly: number, lz: number): THREE.Vector3 {
@@ -1729,6 +1848,622 @@ export class World {
     const cos = Math.cos(a);
     const sin = Math.sin(a);
     return new THREE.Vector3(cw.x + lx * cos + lz * sin, ly, cw.z - lx * sin + lz * cos);
+  }
+
+  // ------------------------------------------------------------------
+  // Diegetic checkout visuals
+  // ------------------------------------------------------------------
+
+  setPaymentView(view: PaymentView | null): void {
+    this.payView = view;
+    this.paymentSig = '';
+    this.invalidateAim();
+  }
+
+  flashRegisterPaid(cashierUid: string, total: number): void {
+    this.paidFlashes.set(cashierUid, { total, until: performance.now() + 1800 });
+    this.invalidateAim();
+  }
+
+  private payPlane(w: number, h: number): THREE.PlaneGeometry {
+    const key = `${w.toFixed(3)}x${h.toFixed(3)}`;
+    let g = this.payPlaneCache.get(key);
+    if (!g) {
+      g = new THREE.PlaneGeometry(w, h);
+      this.payPlaneCache.set(key, g);
+    }
+    return g;
+  }
+
+  private payLabelPlane(parent: THREE.Object3D, w: number, h: number, tex: THREE.Texture, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.Mesh {
+    const m = new THREE.Mesh(this.payPlane(w, h), paperMaterial(tex));
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.userData.noShadow = true;
+    m.castShadow = false;
+    m.receiveShadow = false;
+    parent.add(m);
+    return m;
+  }
+
+  private payCheckSprite(): THREE.Sprite {
+    const tex = canvasTexture('pay-checked', 128, 128, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#3f8f62';
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, 56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f6f0df';
+      ctx.lineWidth = 9;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(34, 66);
+      ctx.lineTo(55, 87);
+      ctx.lineTo(95, 42);
+      ctx.stroke();
+    });
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(0.135, 0.135, 1);
+    sp.renderOrder = 6;
+    return sp;
+  }
+
+  private payGlowSprite(): THREE.Sprite {
+    const tex = canvasTexture('pay-glow', 128, 128, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      const gr = ctx.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, 62);
+      gr.addColorStop(0, 'rgba(255,236,180,0.78)');
+      gr.addColorStop(0.45, 'rgba(255,224,150,0.3)');
+      gr.addColorStop(1, 'rgba(255,224,150,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, w, h);
+    });
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(0.52, 0.36, 1);
+    sp.renderOrder = 3;
+    return sp;
+  }
+
+  private paymentUnits(p: PaymentRuntime): { kind: 'tea' | 'pack'; pack?: PackId; amount: number; label: string }[] {
+    const units: { kind: 'tea' | 'pack'; pack?: PackId; amount: number; label: string }[] = [];
+    for (const l of p.items) {
+      const n = Math.max(1, l.qty);
+      const unitAmount = Math.round(l.amount / n);
+      for (let i = 0; i < n; i++) {
+        units.push({
+          kind: l.kind,
+          pack: l.pack,
+          amount: unitAmount,
+          label: l.kind === 'tea' ? copy.payment.teaName : copy.packNames[l.pack ?? 'gentle'],
+        });
+      }
+    }
+    return units;
+  }
+
+  private billTexture(bill: number): THREE.Texture {
+    const label = copy.payment.key(bill);
+    return canvasTexture(`pay-bill:${bill}`, 512, 256, (ctx, w, h) => {
+      const base = bill >= 2000 ? '#7fa57b' : bill >= 1000 ? '#86a4b0' : '#a6ad7e';
+      const deep = bill >= 2000 ? '#4c7252' : bill >= 1000 ? '#4f6c78' : '#687348';
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = deep;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(12, 12, w - 24, h - 24);
+      ctx.strokeStyle = '#f0e4c2';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(28, 28, w - 56, h - 56);
+      // Corner medallions and wavy security lines.
+      for (const [cx, cy] of [[70, 70], [w - 70, 70], [70, h - 70], [w - 70, h - 70]] as [number, number][]) {
+        ctx.fillStyle = '#f0e4c2';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = deep;
+        ctx.font = "700 28px Georgia, 'Times New Roman', serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, cx, cy + 2);
+      }
+      ctx.strokeStyle = 'rgba(240,228,194,0.28)';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(150 + i * 22, 40);
+        ctx.bezierCurveTo(110 + i * 30, 100, 400 - i * 24, 150, 150 + i * 20, 216);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#f6efd9';
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h / 2, 112, 74, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = deep;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.fillStyle = deep;
+      ctx.font = "700 88px Georgia, 'Times New Roman', serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, w / 2, h / 2 - 6);
+      ctx.fillStyle = '#40554a';
+      ctx.font = "700 20px Arial, sans-serif";
+      ctx.fillText('TEA SHOP', w / 2, h / 2 + 48);
+    });
+  }
+
+  private cardFaceTexture(): THREE.Texture {
+    return canvasTexture('pay-card-face', 384, 240, (ctx, w, h) => {
+      ctx.fillStyle = '#214744';
+      ctx.fillRect(0, 0, w, h);
+      // Soft diagonal sheen bands.
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.beginPath();
+      ctx.moveTo(0, 150);
+      ctx.lineTo(w, 40);
+      ctx.lineTo(w, 92);
+      ctx.lineTo(0, 206);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#dcb669';
+      ctx.fillRect(34, 42, 56, 44);
+      ctx.fillStyle = '#b89146';
+      ctx.fillRect(34, 58, 56, 5);
+      ctx.fillRect(58, 42, 5, 44);
+      ctx.fillStyle = '#f3ead6';
+      ctx.font = "700 34px Georgia, 'Times New Roman', serif";
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('TEA SHOP', 110, 66);
+      ctx.fillStyle = '#bfe1d5';
+      ctx.font = "600 24px Arial, sans-serif";
+      ctx.fillText('••••  ••••  ••••  4182', 34, 148);
+      ctx.fillStyle = '#8fb8ab';
+      ctx.font = "600 18px Arial, sans-serif";
+      ctx.fillText('CUSTOMER CARD', 34, 192);
+      ctx.strokeStyle = '#c9a45c';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+    });
+  }
+
+  private packLabelTexture(pack: PackId | undefined, amount: number): THREE.Texture {
+    const id = pack ?? 'gentle';
+    return canvasTexture(`pay-pack:${id}:${amount}`, 256, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#f5edda';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#b89b64';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, w - 6, h - 6);
+      ctx.fillStyle = '#2f2a22';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = "700 32px Georgia, 'Times New Roman', serif";
+      ctx.fillText(copy.packNames[id].toUpperCase(), w / 2, 42);
+      ctx.font = "700 32px Arial, sans-serif";
+      ctx.fillStyle = '#6b4a2c';
+      ctx.fillText(fmtCents(amount), w / 2, 88);
+    });
+  }
+
+  private buildRegisterScreen(): THREE.Mesh {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 336;
+    const ctx = canvas.getContext('2d')!;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = screenMaterial(tex);
+    const m = new THREE.Mesh(this.payPlane(0.348, 0.228), mat);
+    m.name = 'reg-screen';
+    m.position.set(0, 0, 0.0395);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.userData.noShadow = true;
+    m.userData.payCanvas = canvas;
+    m.userData.payCtx = ctx;
+    m.userData.payTex = tex;
+    m.userData.paySig = '';
+    return m;
+  }
+
+  private drawRegisterScreen(mesh: THREE.Mesh, top: string, big: string, sub: string, tone: 'idle' | 'scan' | 'pay' | 'ok'): void {
+    const sig = `${tone}|${top}|${big}|${sub}`;
+    if (mesh.userData.paySig === sig) return;
+    mesh.userData.paySig = sig;
+    const canvas = mesh.userData.payCanvas as HTMLCanvasElement;
+    const ctx = mesh.userData.payCtx as CanvasRenderingContext2D;
+    const tex = mesh.userData.payTex as THREE.CanvasTexture;
+    const w = canvas.width;
+    const h = canvas.height;
+    const idle = tone === 'idle';
+    ctx.fillStyle = idle ? '#f4ecd8' : tone === 'ok' ? '#123a2d' : tone === 'pay' ? '#1c2c3b' : '#142520';
+    ctx.fillRect(0, 0, w, h);
+    // Subtle glass sheen.
+    ctx.fillStyle = idle ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.05)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w * 0.62, 0);
+    ctx.lineTo(w * 0.35, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = idle ? '#b89b64' : '#c9a45c';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(9, 9, w - 18, h - 18);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (top) {
+      ctx.fillStyle = idle ? '#6b4a2c' : tone === 'ok' ? '#a9f0c2' : '#e9c97a';
+      ctx.font = "700 34px Georgia, 'Times New Roman', serif";
+      ctx.fillText(top, w / 2, 68);
+    }
+    let size = idle ? 116 : 104;
+    ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
+    while (ctx.measureText(big).width > w - 76 && size > 40) {
+      size -= 6;
+      ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
+    }
+    ctx.fillStyle = idle ? '#3a3127' : tone === 'ok' ? '#9df0b8' : '#f6f0df';
+    ctx.fillText(big, w / 2, top ? 166 : h / 2 + 4);
+    if (sub) {
+      ctx.fillStyle = idle ? '#5c4a33' : tone === 'ok' ? '#c6ecd2' : '#b8d6cc';
+      ctx.font = "700 30px Arial, sans-serif";
+      ctx.fillText(sub, w / 2, h - 58);
+    }
+    // Status dot strip for the powered screen.
+    if (!idle) {
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = tone === 'ok' ? '#7be0a0' : i === 0 ? '#e9c97a' : 'rgba(233,201,122,0.25)';
+        ctx.beginPath();
+        ctx.arc(40 + i * 24, h - 30, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    tex.needsUpdate = true;
+  }
+
+  private syncRegisterScreens(st: GameCore['state'], rt: GameCore['runtime']): void {
+    const p = rt.payment;
+    const now = performance.now();
+    for (const item of st.items) {
+      if (item.type !== 'cashier') continue;
+      const vis = this.itemVisuals.get(item.uid);
+      if (!vis) continue;
+      let screen = vis.group.getObjectByName('reg-screen') as THREE.Mesh | undefined;
+      if (!screen) {
+        const head = new THREE.Group();
+        // Same mounting as the register head inside the Cashier model.
+        head.position.set(0.1, 0.96 + 0.255, -0.04 - 0.045);
+        head.rotation.x = -0.22;
+        screen = this.buildRegisterScreen();
+        head.add(screen);
+        vis.group.add(head);
+      }
+      let top = '';
+      let big = '';
+      let sub = '';
+      let tone: 'idle' | 'scan' | 'pay' | 'ok' = 'idle';
+      if (item.modules.autoCashier) {
+        big = copy.world3d.auto;
+      } else if (p && p.cashierUid === item.uid) {
+        const view = this.payView && this.payView.paymentId === p.id
+          ? this.payView
+          : { paymentId: p.id, cashTaken: false, tray: [], cardTapped: false };
+        const units = this.paymentUnits(p);
+        const scanned = units.reduce((sum, u, i) => sum + (p.scanned.includes(i) ? u.amount : 0), 0);
+        const allScanned = p.scanned.length >= p.unitCount;
+        if (!allScanned) {
+          top = 'SCANNING';
+          big = fmtCents(scanned);
+          sub = `${p.scanned.length} OF ${p.unitCount} ${p.unitCount === 1 ? 'ITEM' : 'ITEMS'}`;
+          tone = 'scan';
+        } else if (p.method === 'card') {
+          if (view.cardTapped) {
+            top = 'CARD';
+            big = 'APPROVED';
+            sub = fmtCents(p.total);
+            tone = 'ok';
+          } else {
+            top = 'TOTAL';
+            big = fmtCents(p.total);
+            sub = 'TAP CARD';
+            tone = 'pay';
+          }
+        } else if (!view.cashTaken) {
+          top = 'TOTAL';
+          big = fmtCents(p.total);
+          sub = `TAKE ${fmtCents(p.bill)}`;
+          tone = 'pay';
+        } else {
+          const traySum = view.tray.reduce((a, b) => a + b, 0);
+          const remaining = Math.max(0, p.changeDue - traySum);
+          if (p.changeDue === 0) {
+            top = 'CASH';
+            big = 'PAID';
+            sub = fmtCents(p.total);
+            tone = 'ok';
+          } else if (remaining <= 0) {
+            top = 'CHANGE';
+            big = 'PAID';
+            sub = fmtCents(p.total);
+            tone = 'ok';
+          } else {
+            top = 'CHANGE DUE';
+            big = fmtCents(remaining);
+            sub = `OF ${fmtCents(p.changeDue)}`;
+            tone = 'scan';
+          }
+        }
+      } else {
+        const flash = this.paidFlashes.get(item.uid);
+        if (flash && now < flash.until) {
+          top = 'SALE';
+          big = 'PAID';
+          sub = fmtCents(flash.total);
+          tone = 'ok';
+        } else {
+          if (flash) this.paidFlashes.delete(item.uid);
+          big = copy.world3d.pay;
+        }
+      }
+      this.drawRegisterScreen(screen, top, big, sub, tone);
+    }
+  }
+
+  private removePaymentRoot(): void {
+    if (this.paymentRoot) {
+      this.scene.remove(this.paymentRoot);
+      this.paymentRoot = null;
+    }
+    this.heldPivot = null;
+  }
+
+  private syncPayment(rt: GameCore['runtime']): void {
+    const p = rt.payment;
+    const view = p
+      ? this.payView && this.payView.paymentId === p.id
+        ? this.payView
+        : { paymentId: p.id, cashTaken: false, tray: [], cardTapped: false }
+      : null;
+    const sig = p && view
+      ? [
+          p.id,
+          p.cashierUid,
+          p.method,
+          p.total,
+          p.bill,
+          p.unitCount,
+          p.scanned.join(','),
+          p.items.map((l) => `${l.kind}:${l.pack ?? ''}:${l.qty}:${l.amount}`).join(';'),
+          view.cashTaken ? 1 : 0,
+          view.cardTapped ? 1 : 0,
+          view.tray.join(','),
+        ].join('|')
+      : 'none';
+    if (sig === this.paymentSig) return;
+    this.paymentSig = sig;
+    this.removePaymentRoot();
+    if (p && view) {
+      const root = this.buildPaymentRoot(p, view);
+      this.paymentRoot = root;
+      this.scene.add(root);
+      this.heldPivot = (root.getObjectByName('held-pivot') as THREE.Group | undefined) ?? null;
+      if (this.heldPivot) this.heldBase.copy(this.heldPivot.position);
+    }
+  }
+
+  private updatePaymentMotion(): void {
+    if (!this.heldPivot || !this.paymentRoot) return;
+    const cam = this.camera.position;
+    this.heldPivot.updateWorldMatrix(true, false);
+    this.tmpV.setFromMatrixPosition(this.heldPivot.matrixWorld);
+    this.heldPivot.rotation.y = Math.atan2(cam.x - this.tmpV.x, cam.z - this.tmpV.z) - this.paymentRoot.rotation.y;
+    if (this.reduceMotion) {
+      this.heldPivot.position.y = this.heldBase.y;
+      this.heldPivot.rotation.z = 0;
+    } else {
+      this.heldPivot.position.y = this.heldBase.y + Math.sin(this.elapsed * 2.4) * 0.012;
+      this.heldPivot.rotation.z = Math.sin(this.elapsed * 2.0) * 0.045;
+    }
+  }
+
+  private heldBillPivot(root: THREE.Group, bill: number): void {
+    const pivot = new THREE.Group();
+    pivot.name = 'held-pivot';
+    pivot.position.set(0, 1.07, 0.76);
+    root.add(pivot);
+    pivot.add(this.payGlowSprite());
+    const g = new THREE.Group();
+    g.userData.hit = { type: 'pay-cash' } as WorldHit;
+    pivot.add(g);
+    rbox(g, 0.274, 0.14, 0.008, 0.006, '#4f7252', 0, 0, 0, { surface: 'paint', cast: false, receive: false });
+    const face = this.payLabelPlane(g, 0.262, 0.128, this.billTexture(bill), 0, 0, 0.006);
+    face.material = screenMaterial(this.billTexture(bill));
+  }
+
+  private heldCardPivot(root: THREE.Group): void {
+    const pivot = new THREE.Group();
+    pivot.name = 'held-pivot';
+    pivot.position.set(0, 1.07, 0.76);
+    root.add(pivot);
+    pivot.add(this.payGlowSprite());
+    const g = new THREE.Group();
+    g.userData.hit = { type: 'pay-card' } as WorldHit;
+    pivot.add(g);
+    rbox(g, 0.216, 0.136, 0.012, 0.012, '#1b3b39', 0, 0, 0, { surface: 'ceramic', cast: false, receive: false });
+    const face = this.payLabelPlane(g, 0.204, 0.124, this.cardFaceTexture(), 0, 0, 0.009);
+    face.material = screenMaterial(this.cardFaceTexture());
+  }
+
+  private buildCashDrawer(root: THREE.Group, p: PaymentRuntime, tray: number[]): void {
+    const wood: Place = { surface: 'wood' };
+    // Slid-out drawer under the counter lip.
+    rbox(root, 0.66, 0.055, 0.29, 0.018, '#3b2c23', 0, 0.685, 0.45, wood);
+    rbox(root, 0.6, 0.012, 0.23, 0.006, '#2e4c40', 0, 0.718, 0.455, { surface: 'fabric', cast: false });
+    rbox(root, 0.012, 0.02, 0.23, 0.004, '#2b211a', -0.1, 0.727, 0.455, wood);
+    rbox(root, 0.012, 0.02, 0.23, 0.004, '#2b211a', 0.1, 0.727, 0.455, wood);
+    rbox(root, 0.58, 0.02, 0.012, 0.004, '#2b211a', 0, 0.727, 0.459, wood);
+    rbox(root, 0.72, 0.19, 0.04, 0.014, '#f0e3cb', 0, 0.665, 0.6, { surface: 'paint' });
+    rbox(root, 0.16, 0.024, 0.022, 0.008, '#c9a45c', 0, 0.665, 0.625, { surface: 'metal' });
+    rbox(root, 0.72, 0.03, 0.06, 0.012, '#c89f62', 0, 0.765, 0.6, wood);
+    rbox(root, 0.03, 0.11, 0.28, 0.008, '#3b2c23', -0.335, 0.7, 0.45, wood);
+    rbox(root, 0.03, 0.11, 0.28, 0.008, '#3b2c23', 0.335, 0.7, 0.45, wood);
+
+    const slots: [number, number, number, number, string, string][] = [
+      [1, -0.2, 0.415, 0.018, '#8f5a3a', '#c98a5f'],
+      [5, 0, 0.415, 0.022, '#8e989c', '#c2cbcd'],
+      [10, 0.2, 0.415, 0.019, '#9ba5a8', '#d3dbdc'],
+      [25, -0.2, 0.505, 0.024, '#a2acaf', '#dde4e4'],
+      [100, 0, 0.505, 0.028, '#b58c3c', '#e2c070'],
+      [500, 0.2, 0.505, 0.04, '#7fa57b', '#d7e5c9'],
+    ];
+    const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    for (const [value, x, z, r, dark, light] of slots) {
+      if (value === 500) {
+        rbox(root, 0.14, 0.006, 0.065, 0.004, dark, x, 0.731, z, { surface: 'paint', cast: false });
+        rbox(root, 0.115, 0.002, 0.04, 0.002, light, x, 0.735, z, { surface: 'paint', cast: false });
+        const lbl = this.payLabelPlane(root, 0.07, 0.028, textTexture('$5', { w: 96, h: 48, bg: '#f2e6cd', fg: '#3c6e4e', size: 32, bold: true }), x, 0.7375, z, -Math.PI / 2);
+        lbl.userData.noShadow = true;
+      } else {
+        kcyl(root, r, r, 0.008, dark, x, 0.729, z, 20, { surface: 'metal', mat: { metalness: 0.75, roughness: 0.34 }, cast: false });
+        kcyl(root, r * 0.72, r * 0.72, 0.002, light, x, 0.734, z, 20, { surface: 'metal', mat: { metalness: 0.7, roughness: 0.3 }, cast: false });
+      }
+      const label = copy.payment.key(value);
+      const tag = this.payLabelPlane(
+        root,
+        0.075,
+        0.032,
+        textTexture(`pay-slot:${value}`, { w: 128, h: 56, bg: '#f4ead4', fg: '#2e2921', size: 34, bold: true, border: '#b89b64' }),
+        x,
+        0.739,
+        z + 0.048,
+        -Math.PI / 2,
+      );
+      tag.userData.noShadow = true;
+      void label;
+      const hit = kbox(root, 0.175, 0.03, 0.088, hitMat, x, 0.758, z, { cast: false, receive: false, noShadow: true });
+      hit.userData.hit = { type: 'pay-change', value } as WorldHit;
+    }
+
+    // Change dish waiting on the counter for the selected pieces.
+    const cx = 0.085;
+    const cz = 0.245;
+    lathe(root, [[0.001, 0], [0.06, 0], [0.085, 0.008], [0.105, 0.02], [0.108, 0.028], [0.1, 0.032], [0.075, 0.022], [0.001, 0.02]], '#f2ead8', cx, 0.955, cz, 24, { surface: 'ceramic' });
+    ring(root, 0.102, 0.005, '#c9a45c', cx, 0.982, cz, { surface: 'metal' }, 6, 24);
+    // A small card on the dish so the customer knows to leave the change here.
+    this.payLabelPlane(
+      root,
+      0.09,
+      0.035,
+      textTexture('pay-dish', { w: 160, h: 64, bg: '#f4ead4', fg: '#5b4529', size: 26, bold: true }),
+      cx,
+      0.987,
+      cz + 0.055,
+      -Math.PI / 2,
+    );
+    const trayColors: Record<number, [string, string]> = {
+      1: ['#8f5a3a', '#c98a5f'],
+      5: ['#8e989c', '#c2cbcd'],
+      10: ['#9ba5a8', '#d3dbdc'],
+      25: ['#a2acaf', '#dde4e4'],
+      100: ['#b58c3c', '#e2c070'],
+      500: ['#7fa57b', '#d7e5c9'],
+    };
+    tray.forEach((value, i) => {
+      const col = i % 4;
+      const row = Math.floor(i / 4) % 2;
+      const layer = Math.floor(i / 8);
+      const px = cx + (col - 1.5) * 0.032;
+      const pz = cz + (row === 0 ? -0.018 : 0.018);
+      const py = 0.974 + layer * 0.007;
+      const [dark, light] = trayColors[value] ?? trayColors[25]!;
+      if (value === 500) {
+        rbox(root, 0.055, 0.004, 0.028, 0.002, dark, px, py + 0.004, pz, { surface: 'paint', cast: false });
+      } else {
+        kcyl(root, 0.015, 0.015, 0.006, dark, px, py + 0.004, pz, 16, { surface: 'metal', cast: false });
+        kcyl(root, 0.0105, 0.0105, 0.002, light, px, py + 0.008, pz, 16, { surface: 'metal', cast: false });
+      }
+    });
+    if (tray.length > 0) {
+      const clearHit = kbox(root, 0.24, 0.026, 0.22, hitMat, cx, 1.02, cz, { cast: false, receive: false, noShadow: true });
+      clearHit.userData.hit = { type: 'pay-clear-change' } as WorldHit;
+    }
+    void p;
+  }
+
+  private buildPaymentRoot(p: PaymentRuntime, view: PaymentView): THREE.Group {
+    const root = new THREE.Group();
+    const reg = this.core.itemByUid(p.cashierUid);
+    if (reg) this.placeItemGroup(root, reg);
+    const units = this.paymentUnits(p);
+    const allScanned = p.scanned.length >= p.unitCount;
+    const ceramic: Place = { surface: 'ceramic' };
+    const paint: Place = { surface: 'paint' };
+
+    // Counter items to scan. Once cash is taken they are bagged and cleared away.
+    if (!view.cashTaken) {
+      const n = Math.max(1, units.length);
+      for (let i = 0; i < n; i++) {
+        const u = units[i];
+        if (!u) continue;
+        const scanned = p.scanned.includes(i);
+        const x = 0.095 + (i - (n - 1) / 2) * 0.135;
+        const z = 0.228;
+        if (u.kind === 'tea') {
+          const group = new THREE.Group();
+          group.position.set(x, 0.955, z);
+          root.add(group);
+          lathe(group, [[0.001, 0], [0.072, 0], [0.092, 0.012], [0.088, 0.02], [0.068, 0.014], [0.001, 0.014]], '#f4ecda', 0, 0, 0, 20, ceramic);
+          ring(group, 0.088, 0.004, '#c9a45c', 0, 0.018, 0, { surface: 'metal' }, 6, 20);
+          lathe(group, [[0.001, 0.018], [0.036, 0.018], [0.058, 0.04], [0.064, 0.122], [0.056, 0.125], [0.048, 0.052], [0.031, 0.03], [0.001, 0.03]], '#f7f0e1', 0, 0, 0, 20, ceramic);
+          kcyl(group, 0.051, 0.048, 0.008, '#9c5a2b', 0, 0.134, 0, 18, { surface: 'ceramic' });
+          tube(group, [[0.06, 0.088, 0], [0.086, 0.086, 0], [0.087, 0.058, 0], [0.057, 0.048, 0]], 0.009, '#f7f0e1', ceramic, 8, 7);
+          if (!scanned) {
+            group.traverse((o) => {
+              if (o instanceof THREE.Mesh) o.userData.hit = { type: 'pay-item', unit: i } as WorldHit;
+            });
+          } else {
+            const chk = this.payCheckSprite();
+            chk.position.set(x, 1.15, z);
+            root.add(chk);
+          }
+        } else {
+          const color = PACKS[u.pack ?? 'gentle'].color;
+          const group = new THREE.Group();
+          group.position.set(x, 0.95, z);
+          root.add(group);
+          rbox(group, 0.112, 0.14, 0.082, 0.012, color, 0, 0.07, 0, { surface: 'fabric' });
+          rbox(group, 0.116, 0.028, 0.086, 0.008, '#e7d9bc', 0, 0.112, 0, { surface: 'fabric', cast: false });
+          this.payLabelPlane(group, 0.094, 0.044, this.packLabelTexture(u.pack, u.amount), 0, 0.064, 0.0435);
+          if (!scanned) {
+            group.traverse((o) => {
+              if (o instanceof THREE.Mesh) o.userData.hit = { type: 'pay-item', unit: i } as WorldHit;
+            });
+          } else {
+            const chk = this.payCheckSprite();
+            chk.position.set(x, 1.165, z);
+            root.add(chk);
+          }
+        }
+      }
+    }
+
+    if (!allScanned) return root;
+
+    if (p.method === 'card') {
+      if (!view.cardTapped) this.heldCardPivot(root);
+      return root;
+    }
+    if (!view.cashTaken) {
+      this.heldBillPivot(root, p.bill);
+      return root;
+    }
+    this.buildCashDrawer(root, p, view.tray);
+    void paint;
+    return root;
   }
 
   private makeOrderSprite(orderId: number): THREE.Sprite {
@@ -1810,6 +2545,7 @@ export class World {
         this.itemVisuals.delete(uid);
       }
     }
+    this.syncRegisterScreens(st, rt);
     // Hide moved item & hide rugs under floors? no
     if (this.mode === 'planner' && this.planner.moveUid) {
       const mv = this.itemVisuals.get(this.planner.moveUid);
@@ -1835,7 +2571,7 @@ export class World {
           const idx = used.get(bar.uid) ?? 0;
           used.set(bar.uid, idx + 1);
           const cg = this.makeCupMesh();
-          const worldPos = this.itemLocalToWorld(bar, -0.24 + (idx % 4) * 0.16, 0.66, 0.5);
+          const worldPos = this.itemLocalToWorld(bar, -0.24 + (idx % 4) * 0.16, 0.66, 0.41);
           cg.position.copy(worldPos);
           cg.traverse((o) => {
             if (o instanceof THREE.Mesh) o.userData.hit = { type: 'cup', orderId: cup.orderId };
@@ -1849,13 +2585,33 @@ export class World {
       }
     }
 
+    this.syncPayment(rt);
+
     // Customers
     const seenCust = new Set<string>();
+    let seatMap: Map<string, SeatInfo> | null = null;
+    const getSeat = (key: string): SeatInfo | undefined => {
+      if (!seatMap) seatMap = new Map(seatList(st, st.items).map((x) => [x.key, x]));
+      return seatMap.get(key);
+    };
     for (const c of rt.customers) {
       seenCust.add(c.uid);
+      const seated = (c.state === 'seated' || c.state === 'drinking') && c.seatKey !== null;
+      const seat = seated && c.seatKey ? getSeat(c.seatKey) : undefined;
       let vis = this.customerVisuals.get(c.uid);
+      if (vis && vis.seated !== seated) {
+        // Swap between standing and seated poses while keeping the order label.
+        if (vis.label) vis.label.removeFromParent();
+        this.scene.remove(vis.group);
+        const nextGroup = buildCustomer(c.colorIndex, seated);
+        nextGroup.userData.hit = { type: 'customer', uid: c.uid };
+        if (vis.label) nextGroup.add(vis.label);
+        this.scene.add(nextGroup);
+        vis.group = nextGroup;
+        vis.seated = seated;
+      }
       if (!vis) {
-        const group = buildCustomer(c.colorIndex);
+        const group = buildCustomer(c.colorIndex, seated);
         group.userData.hit = { type: 'customer', uid: c.uid };
         const sprite = this.makeOrderSprite(c.orderId ?? 1);
         sprite.visible = false;
@@ -1869,24 +2625,55 @@ export class World {
           lastX: c.x,
           lastZ: c.z,
           facing: 0,
+          seated,
         };
         this.customerVisuals.set(c.uid, vis);
       }
-      const p = cellWorld('shop', c.x, c.z);
-      vis.group.position.set(p.x, 0, p.z);
+      const cellPos = cellWorld('shop', c.x, c.z);
+      let px = cellPos.x;
+      let pz = cellPos.z;
+      if (seat) {
+        // Seated customers rest on the cushion/bench at the seat center.
+        const sp = cellWorld('shop', seat.ax, seat.az);
+        px = sp.x;
+        pz = sp.z;
+      }
+      vis.group.position.set(px, 0, pz);
       const dx = c.x - vis.lastX;
       const dz = c.z - vis.lastZ;
-      if (Math.abs(dx) > 0.002 || Math.abs(dz) > 0.002) {
+      const moving = Math.abs(dx) > 0.002 || Math.abs(dz) > 0.002;
+      if (moving) {
         vis.facing = Math.atan2(dx, dz);
         vis.lastX = c.x;
         vis.lastZ = c.z;
+      }
+      if (seat) {
+        vis.facing = Math.atan2(seat.fx, seat.fz);
+      } else if (!moving && c.path.length === 0) {
+        const regUid = c.queueCashierUid ?? c.cashierUid;
+        if ((c.state === 'queue' || c.state === 'paying' || c.state === 'autoPaying') && regUid) {
+          const reg = this.core.itemByUid(regUid);
+          if (reg) {
+            const rc = itemCenter(reg);
+            const rp = cellWorld('shop', rc.x, rc.z);
+            vis.facing = Math.atan2(rp.x - px, rp.z - pz);
+          }
+        } else if (c.state === 'browsing' && c.shelfUid) {
+          const shelf = this.core.itemByUid(c.shelfUid);
+          if (shelf) {
+            const sc = itemCenter(shelf);
+            const sp = cellWorld('shop', sc.x, sc.z);
+            vis.facing = Math.atan2(sp.x - px, sp.z - pz);
+          }
+        }
       }
       vis.group.rotation.y = vis.facing;
       // Order number label only while seated with a waiting order
       const order = c.orderId !== null ? rt.orders.find((o) => o.id === c.orderId) : undefined;
       const show = c.state === 'seated' && order !== undefined && order.state === 'waiting';
       if (vis.label) {
-        vis.label.visible = show;
+        vis.label.visible = show && order !== undefined;
+        vis.label.position.y = seated ? 1.98 : 1.86;
         if (show && order && vis.labelOrder !== order.id) {
           vis.labelOrder = order.id;
           const oldMat = vis.label.material as THREE.SpriteMaterial;
@@ -2171,8 +2958,16 @@ export class World {
   // Interaction raycast
   // ------------------------------------------------------------------
 
+  invalidateAim(): void {
+    this.centerHitKey = '';
+    this.centerHitCache = null;
+  }
+
   getCenterHit(): WorldHit | null {
     if (this.mode !== 'play') return null;
+    const now = performance.now();
+    const key = `${this.player.x.toFixed(2)}|${this.player.z.toFixed(2)}|${this.player.yaw.toFixed(3)}|${this.player.pitch.toFixed(3)}|${this.inputEnabled ? 1 : 0}`;
+    if (key === this.centerHitKey && now - this.centerHitAt < 70) return this.centerHitCache;
     const targets: THREE.Object3D[] = [];
     for (const v of this.itemVisuals.values()) if (v.group.visible) targets.push(v.group);
     for (const v of this.customerVisuals.values()) targets.push(v.group);
@@ -2180,19 +2975,28 @@ export class World {
     if (this.rackCups) targets.push(this.rackCups);
     if (this.signMesh) targets.push(this.signMesh);
     if (this.tapGroup) targets.push(this.tapGroup);
+    if (this.paymentRoot) targets.push(this.paymentRoot);
     this.raycaster.setFromCamera(this.centerNdc, this.camera);
     this.raycaster.far = 2.95;
+    let found: WorldHit | null = null;
     const hits = this.raycaster.intersectObjects(targets, true);
     for (const h of hits) {
       if (h.distance > 2.95) continue;
       let o: THREE.Object3D | null = h.object;
       while (o) {
         const hit = o.userData.hit as WorldHit | undefined;
-        if (hit) return hit;
+        if (hit) {
+          found = hit;
+          break;
+        }
         o = o.parent;
       }
+      if (found) break;
     }
-    return null;
+    this.centerHitKey = key;
+    this.centerHitAt = now;
+    this.centerHitCache = found;
+    return found;
   }
 
   // ------------------------------------------------------------------
@@ -2435,6 +3239,7 @@ export class World {
     this.updateTitle(d);
     this.updatePlayer(d);
     this.sync(false);
+    this.updatePaymentMotion();
     let activeCamera: THREE.Camera;
     if (this.mode === 'planner') {
       activeCamera = this.plannerCam;
@@ -2442,8 +3247,11 @@ export class World {
       this.applyPlayerCamera();
       activeCamera = this.camera;
     }
+    // Shadow maps only move when customers or bots move; half-rate updates look the same and cost less.
+    this.shadowTick += 1;
+    this.renderer.shadowMap.needsUpdate = this.shadowTick % 2 === 1 || this.shadowTick < 2;
     this.postfx.render(this.scene, activeCamera, d, {
-      motion: this.mode === 'play' ? 0.6 : this.mode === 'title' ? 0.25 : 0,
+      motion: 0,
       reduceMotion: this.reduceMotion,
       time: this.elapsed,
     });
@@ -2452,15 +3260,19 @@ export class World {
 
   private adaptQuality(rawDt: number): void {
     if (rawDt <= 0 || rawDt > 0.25) return;
-    this.frameAvg = this.frameAvg === 0 ? rawDt : this.frameAvg * 0.95 + rawDt * 0.05;
+    this.frameAvg = this.frameAvg === 0 ? rawDt : this.frameAvg * 0.92 + rawDt * 0.08;
     this.qualityTimer += rawDt;
-    if (this.qualityTimer < 1.5) return;
+    // Drop resolution quickly when the frame time slips; recover slowly so it does not oscillate.
+    const low = this.frameAvg > 1 / 52;
+    const high = this.frameAvg < 1 / 59;
+    const wait = low ? 0.75 : 2.5;
+    if (this.qualityTimer < wait) return;
     this.qualityTimer = 0;
     let next = this.renderScale;
-    if (this.frameAvg > 1 / 45 && this.renderScale > 0.65) {
-      next = Math.max(0.65, this.renderScale * 0.88);
-    } else if (this.frameAvg < 1 / 58 && this.renderScale < 1) {
-      next = Math.min(1, this.renderScale * 1.05);
+    if (low && this.renderScale > 0.55) {
+      next = Math.max(0.55, this.renderScale * 0.84);
+    } else if (high && this.renderScale < 1) {
+      next = Math.min(1, this.renderScale * 1.04);
     }
     if (Math.abs(next - this.renderScale) > 0.01) {
       this.renderScale = next;

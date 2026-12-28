@@ -413,7 +413,7 @@ export function seatList(state: GameState, items: PlacedItem[]): SeatInfo[] {
       const lateral = it.rot % 2 === 0 ? { x: 1, z: 0 } : { x: 0, z: 1 };
       for (let i = 0; i < 4; i++) {
         const side = i % 2 === 0 ? -0.4 : 0.4;
-        const front = i < 2 ? -0.48 : 0.48;
+        const front = i < 2 ? -0.69 : 0.69;
         seats.push({
           key: `${it.uid}:${i}`,
           itemUid: it.uid,

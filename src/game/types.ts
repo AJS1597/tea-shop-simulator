@@ -182,4 +182,8 @@ export interface PaymentRuntime {
   bill: number;
   changeDue: number;
   generated: GeneratedOrder | null;
+  /** Number of counter items to scan before the customer presents card or cash. */
+  unitCount: number;
+  /** Indices of the units already scanned. */
+  scanned: number[];
 }
