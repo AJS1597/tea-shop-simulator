@@ -267,6 +267,11 @@ export class PostFX {
   private gradePass: ShaderPass;
   width = 1;
   height = 1;
+  private scenePixelW = 0;
+  private scenePixelH = 0;
+  private fullPixelW = 0;
+  private fullPixelH = 0;
+  private lastRatio = 0;
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
@@ -300,16 +305,34 @@ export class PostFX {
     // No temporal history to clear in this chain.
   }
 
-  setSize(width: number, height: number, pixelRatio: number): void {
+  /**
+   * The canvas keeps its full size and only the offscreen scene target changes
+   * with the render scale. Resizing the visible canvas would clear it for one
+   * frame and flash the page background through.
+   */
+  setSize(width: number, height: number, pixelRatio: number, renderScale = 1): void {
     const pw = Math.max(1, Math.floor(width * pixelRatio));
     const ph = Math.max(1, Math.floor(height * pixelRatio));
-    this.width = pw;
-    this.height = ph;
+    const rw = Math.max(1, Math.floor(pw * renderScale));
+    const rh = Math.max(1, Math.floor(ph * renderScale));
 
-    this.sceneTarget.setSize(pw, ph);
-    this.bloomPass.setSize(pw, ph);
-    this.composer.setPixelRatio(pixelRatio);
-    this.composer.setSize(width, height);
+    if (pw !== this.fullPixelW || ph !== this.fullPixelH || pixelRatio !== this.lastRatio) {
+      this.fullPixelW = pw;
+      this.fullPixelH = ph;
+      this.lastRatio = pixelRatio;
+      this.composer.setPixelRatio(pixelRatio);
+      this.composer.setSize(width, height);
+    }
+    // The composer resize above also calls each pass's setSize, so set the
+    // scene-sized bloom buffers after it.
+    if (rw !== this.scenePixelW || rh !== this.scenePixelH) {
+      this.scenePixelW = rw;
+      this.scenePixelH = rh;
+      this.width = rw;
+      this.height = rh;
+      this.sceneTarget.setSize(rw, rh);
+      this.bloomPass.setSize(rw, rh);
+    }
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera, _dt: number, opts: RenderOptions): void {

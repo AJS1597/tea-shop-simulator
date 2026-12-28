@@ -52,8 +52,8 @@ export function createHdriEnvironment(
   renderer: THREE.WebGLRenderer,
   sunDirection: THREE.Vector3,
 ): HdriEnvironment {
-  const width = 512;
-  const height = 256;
+  const width = 1024;
+  const height = 512;
   const data = new Uint16Array(width * height * 4);
   const sun = sunDirection.clone().normalize();
 
@@ -84,13 +84,17 @@ export function createHdriEnvironment(
       }
 
       // Soft high-altitude cloud deck, kept brighter than the sky so it reads in reflections.
-      if (dy > 0.015) {
-        const cloudBase = fbm(dx * 2.8 + dz * 0.9 + 4.2, dz * 2.4 - dx * 1.3 + 1.7);
-        const cloud = smoothstep(0.5, 0.76, cloudBase) * smoothstep(0.01, 0.18, dy) * (1 - smoothstep(0.45, 0.95, dy));
-        const cloudLight = 0.82 + 0.4 * smoothstep(-0.1, 0.6, dz * 0.6 + dx * 0.4);
-        r = mix(r, 1.32 * cloudLight, cloud * 0.78);
-        g = mix(g, 1.26 * cloudLight, cloud * 0.78);
-        b = mix(b, 1.2 * cloudLight, cloud * 0.78);
+      // The detail noise follows the sky dome (it uses dy) so clouds stay soft and
+      // rounded near the horizon instead of stretching into vertical streaks.
+      if (dy > 0.01) {
+        const cloudBase = fbm(dx * 2.4 + dz * 0.8 + 4.2, dy * 4.2 + dz * 1.2 - dx * 0.8 + 1.7);
+        const cloudDetail = fbm(dx * 6.1 - dz * 2.0 + 1.1, dy * 7.8 + dz * 2.4 + 3.4);
+        const shape = cloudBase * 0.76 + cloudDetail * 0.24;
+        const cloud = smoothstep(0.52, 0.74, shape) * smoothstep(0.015, 0.16, dy) * (1 - smoothstep(0.58, 0.98, dy));
+        const cloudLight = 0.84 + 0.36 * smoothstep(-0.1, 0.6, dz * 0.6 + dx * 0.4);
+        r = mix(r, 1.32 * cloudLight, cloud * 0.74);
+        g = mix(g, 1.26 * cloudLight, cloud * 0.74);
+        b = mix(b, 1.2 * cloudLight, cloud * 0.74);
       }
 
       // HDR sun disk and atmospheric glow aligned with the directional key light.

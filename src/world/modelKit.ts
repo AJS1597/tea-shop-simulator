@@ -197,9 +197,10 @@ export function leaf(parent: THREE.Object3D, length: number, width: number, colo
  * across colours using vertex colours, cutting draw calls on dense props. Keeps
  * glass, decals and other transparent parts separate for correct blending.
  */
-export function bakeStatic(root: THREE.Group): THREE.Group {
+export function bakeStatic(root: THREE.Group, chunkSize = 0): THREE.Group {
   root.updateMatrixWorld(true);
   const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const chunkTmp = new THREE.Vector3();
   const buckets = new Map<
     string,
     {
@@ -227,12 +228,6 @@ export function bakeStatic(root: THREE.Group): THREE.Group {
     const vcKey = !isContact && material.userData.vcKey ? String(material.userData.vcKey) : '';
     const vc = vcKey !== '' && (material as THREE.MeshStandardMaterial).isMeshStandardMaterial === true;
     const matKey = vc ? `vc:${vcKey}` : material.uuid;
-    const key = `${matKey}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
-    let b = buckets.get(key);
-    if (!b) {
-      b = { material, cast: o.castShadow, receive: o.receiveShadow, renderOrder: o.renderOrder, vc, geos: [], meshes: [] };
-      buckets.set(key, b);
-    }
     rel.multiplyMatrices(rootInv, o.matrixWorld);
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(rel);
@@ -250,6 +245,19 @@ export function bakeStatic(root: THREE.Group): THREE.Group {
         arr[i * 3 + 2] = col.b;
       }
       g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    }
+    // Optional spatial chunks let the camera frustum cull distant merged geometry.
+    let chunkKey = '';
+    if (chunkSize > 0) {
+      g.computeBoundingBox();
+      g.boundingBox?.getCenter(chunkTmp);
+      chunkKey = `${Math.floor(chunkTmp.x / chunkSize)}:${Math.floor(chunkTmp.z / chunkSize)}`;
+    }
+    const key = `${matKey}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}${chunkKey ? `|${chunkKey}` : ''}`;
+    let b = buckets.get(key);
+    if (!b) {
+      b = { material, cast: o.castShadow, receive: o.receiveShadow, renderOrder: o.renderOrder, vc, geos: [], meshes: [] };
+      buckets.set(key, b);
     }
     b.geos.push(g);
     b.meshes.push(o);

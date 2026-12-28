@@ -244,9 +244,9 @@ export class World {
     this.scene.backgroundIntensity = 0.9;
     this.scene.environment = this.hdri.envMap;
     this.scene.environmentIntensity = 0.28;
-    this.scene.fog = new THREE.FogExp2(0xcfd6c8, 0.0052);
+    this.scene.fog = new THREE.FogExp2(0xcfd6c8, 0.0066);
 
-    this.camera = new THREE.PerspectiveCamera(58, 1, 0.05, 80);
+    this.camera = new THREE.PerspectiveCamera(58, 1, 0.05, 210);
     this.camera.rotation.order = 'YXZ';
 
     this.plannerCam = new THREE.OrthographicCamera(-6, 6, 4, -4, 0.1, 60);
@@ -409,14 +409,28 @@ export class World {
   resize(): void {
     const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 1) * this.renderScale;
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(w, h, false);
-    this.postfx.setSize(w, h, dpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1);
+    const cw = Math.max(1, Math.floor(w * dpr));
+    const ch = Math.max(1, Math.floor(h * dpr));
+    // Only touch the visible canvas when its real size changes. Adaptive render
+    // scale adjusts the offscreen target inside PostFX and never clears the canvas.
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(w, h, false);
+    }
+    this.postfx.setSize(w, h, dpr, this.renderScale);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.updatePlannerCamera();
     this.postfx.reset();
+  }
+
+  /** Resize only the offscreen render targets after an adaptive quality change. */
+  private refreshRenderScale(): void {
+    const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1);
+    this.postfx.setSize(w, h, dpr, this.renderScale);
   }
 
   private updatePlannerCamera(): void {
@@ -468,24 +482,26 @@ export class World {
     const FOLP: Place = { surface: 'foliage' };
     const CONCP: Place = { surface: 'concrete' };
     const IRONC = '#3c464b';
+    // Distant scenery that never needs to render into the sun shadow map.
+    const far = new THREE.Group();
 
     // --- Ground, sidewalk, curb and street ---
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), grassGroundMaterial(48));
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), grassGroundMaterial(102));
     grass.rotation.x = -Math.PI / 2;
     grass.position.set(0, -0.04, 0);
     grass.receiveShadow = true;
     g.add(grass);
 
-    const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(80, 2.2), sidewalkMaterial(23));
+    const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(140, 2.2), sidewalkMaterial(40));
     sidewalk.rotation.x = -Math.PI / 2;
     sidewalk.position.set(0, -0.02, 4.0);
     sidewalk.receiveShadow = true;
     g.add(sidewalk);
     // Curb edges frame the pavement.
-    rbox(g, 80, 0.1, 0.14, 0.035, '#c9bda8', 0, 0.0, 2.92, CONCP);
-    rbox(g, 80, 0.11, 0.16, 0.035, '#bfb29c', 0, 0.0, 5.11, CONCP);
+    rbox(g, 140, 0.1, 0.14, 0.035, '#c9bda8', 0, 0.0, 2.92, CONCP);
+    rbox(g, 140, 0.11, 0.16, 0.035, '#bfb29c', 0, 0.0, 5.11, CONCP);
 
-    const street = new THREE.Mesh(new THREE.PlaneGeometry(86, 4.8), asphaltMaterial(16, 1.2));
+    const street = new THREE.Mesh(new THREE.PlaneGeometry(146, 4.8), asphaltMaterial(27, 1.2));
     street.rotation.x = -Math.PI / 2;
     street.position.set(0, -0.032, 7.52);
     street.receiveShadow = true;
@@ -498,20 +514,22 @@ export class World {
       polygonOffsetUnits: -1,
       envMapIntensity: 0.65,
     });
-    for (let i = -15; i <= 15; i++) {
+    for (let i = -27; i <= 27; i++) {
       const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.14), dashMat);
       dash.rotation.x = -Math.PI / 2;
       dash.position.set(i * 2.65, -0.012, 7.52);
       dash.receiveShadow = true;
       g.add(dash);
     }
-    // Crosswalk at the right edge keeps the street from reading as an empty strip.
-    for (let i = 0; i < 6; i++) {
-      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 3.6), dashMat);
-      stripe.rotation.x = -Math.PI / 2;
-      stripe.position.set(11.6 + i * 0.72, -0.011, 7.5);
-      stripe.receiveShadow = true;
-      g.add(stripe);
+    // Crosswalks keep the long street from reading as an empty strip.
+    for (const cx of [11.6, -23.2, 38.4]) {
+      for (let i = 0; i < 6; i++) {
+        const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 3.6), dashMat);
+        stripe.rotation.x = -Math.PI / 2;
+        stripe.position.set(cx + i * 0.72, -0.011, 7.5);
+        stripe.receiveShadow = true;
+        g.add(stripe);
+      }
     }
 
     // --- Stepping-stone path from the door to the pavement ---
@@ -626,7 +644,7 @@ export class World {
     }
 
     // --- Trees: curved trunks, layered crowns and individual leaves ---
-    const tree = (x: number, z: number, sc: number, blossom: boolean, seed: number, distant = false) => {
+    const tree = (x: number, z: number, sc: number, blossom: boolean, seed: number, distant = false, target: THREE.Group = g) => {
       const t = new THREE.Group();
       t.position.set(x, 0, z);
       t.scale.setScalar(sc);
@@ -691,8 +709,8 @@ export class World {
           sph(t, 0.05, i % 2 ? '#e8c14c' : '#f5efe0', fx, 0.16, fz, 8, 6, FOLP);
         }
       }
-      g.add(t);
-      this.addContactShadow(g, x, 0.006, z, 0.85 * sc, 0.7 * sc);
+      target.add(t);
+      this.addContactShadow(target, x, 0.006, z, 0.85 * sc, 0.7 * sc);
     };
     tree(-6.7, 4.86, 1.18, false, 1);
     tree(-3.35, 4.84, 1.0, true, 2);
@@ -726,12 +744,14 @@ export class World {
     tree(-19.5, 1.0, 1.4, true, 30, true);
     tree(21.0, 1.8, 1.45, false, 31, true);
     // Tree clusters at both ends of the street hide the road's vanishing point.
-    tree(-39.5, 5.6, 1.5, false, 32, true);
-    tree(-40.8, 8.8, 1.65, true, 33, true);
-    tree(-39.8, 12.0, 1.5, false, 34, true);
-    tree(39.6, 5.4, 1.55, true, 35, true);
-    tree(40.8, 8.6, 1.65, false, 36, true);
-    tree(39.8, 11.8, 1.5, false, 37, true);
+    tree(-63.2, 4.0, 1.75, false, 32, true, far);
+    tree(-65.4, 7.4, 1.95, true, 33, true, far);
+    tree(-63.8, 10.8, 1.8, false, 34, true, far);
+    tree(-66.8, 12.6, 1.9, false, 44, true, far);
+    tree(63.2, 4.0, 1.8, true, 35, true, far);
+    tree(65.6, 7.6, 1.95, false, 36, true, far);
+    tree(63.8, 10.8, 1.75, false, 37, true, far);
+    tree(66.8, 12.6, 1.9, false, 46, true, far);
     // Small street trees on the far pavement in front of the townhouses.
     tree(-18.0, 10.55, 0.86, false, 38, true);
     tree(-6.9, 10.6, 0.84, true, 39, true);
@@ -739,24 +759,38 @@ export class World {
     tree(9.6, 10.55, 0.85, false, 41, true);
     tree(18.8, 10.6, 0.86, true, 42, true);
     tree(27.6, 10.55, 0.88, false, 43, true);
+    tree(-27.6, 10.55, 0.88, true, 48, true);
+    tree(-37.0, 10.58, 0.9, false, 49, true);
+    tree(-46.5, 10.55, 0.88, true, 50, true);
+    tree(-55.5, 10.6, 0.92, false, 51, true);
+    tree(36.8, 10.55, 0.9, true, 52, true);
+    tree(46.4, 10.6, 0.88, false, 53, true);
+    tree(55.4, 10.55, 0.92, true, 54, true);
+    // Trees in the back gardens between the two rows of houses.
+    tree(-38.0, 19.5, 1.55, false, 55, true, far);
+    tree(-22.0, 19.8, 1.65, true, 56, true, far);
+    tree(-6.0, 19.4, 1.5, false, 57, true, far);
+    tree(10.0, 19.7, 1.6, true, 58, true, far);
+    tree(26.0, 19.4, 1.55, false, 59, true, far);
+    tree(42.0, 19.8, 1.65, true, 60, true, far);
 
     // --- Street lamps with warm lanterns and café festoon lights ---
     const lamp = (x: number, z: number) => {
       const l = new THREE.Group();
       l.position.set(x, 0, z);
-      lathe(l, [[0.001, 0], [0.2, 0], [0.24, 0.025], [0.2, 0.09], [0.11, 0.14], [0.075, 0.24], [0.055, 0.34], [0.001, 0.34]], IRONC, 0, 0, 0, 20, METP);
-      ring(l, 0.24, 0.02, '#c9a35a', 0, 0.035, 0, METP, 6, 24);
-      kcyl(l, 0.045, 0.06, 2.55, IRONC, 0, 1.6, 0, 16, METP);
-      ring(l, 0.07, 0.018, '#c9a35a', 0, 0.44, 0, METP, 6, 20);
-      ring(l, 0.06, 0.015, '#c9a35a', 0, 2.35, 0, METP, 6, 18);
+      lathe(l, [[0.001, 0], [0.2, 0], [0.24, 0.025], [0.2, 0.09], [0.11, 0.14], [0.075, 0.24], [0.055, 0.34], [0.001, 0.34]], IRONC, 0, 0, 0, 14, METP);
+      ring(l, 0.24, 0.02, '#c9a35a', 0, 0.035, 0, METP, 5, 16);
+      kcyl(l, 0.045, 0.06, 2.55, IRONC, 0, 1.6, 0, 12, METP);
+      ring(l, 0.07, 0.018, '#c9a35a', 0, 0.44, 0, METP, 5, 14);
+      ring(l, 0.06, 0.015, '#c9a35a', 0, 2.35, 0, METP, 5, 12);
       // Lantern bracket and cap.
-      tube(l, [[0, 2.86, 0], [0, 3.0, 0], [0.22, 3.1, 0], [0.34, 3.04, 0]], 0.026, IRONC, METP, 16, 8);
-      lathe(l, [[0.001, 0.2], [0.1, 0.2], [0.17, 0.26], [0.21, 0.36], [0.16, 0.36], [0.1, 0.3], [0.001, 0.3]], IRONC, 0.34, 2.76, 0, 18, METP);
-      const glass = lathe(l, [[0.001, 0], [0.12, 0], [0.155, 0.04], [0.175, 0.2], [0.1, 0.25], [0.001, 0.25]], '#ffe4ad', 0.34, 2.78, 0, 18, { surface: 'ceramic', mat: { emissive: 0xffb45a, emissiveIntensity: 1.5, roughness: 0.25, envMapIntensity: 0.7 } });
+      tube(l, [[0, 2.86, 0], [0, 3.0, 0], [0.22, 3.1, 0], [0.34, 3.04, 0]], 0.026, IRONC, METP, 12, 6);
+      lathe(l, [[0.001, 0.2], [0.1, 0.2], [0.17, 0.26], [0.21, 0.36], [0.16, 0.36], [0.1, 0.3], [0.001, 0.3]], IRONC, 0.34, 2.76, 0, 12, METP);
+      const glass = lathe(l, [[0.001, 0], [0.12, 0], [0.155, 0.04], [0.175, 0.2], [0.1, 0.25], [0.001, 0.25]], '#ffe4ad', 0.34, 2.78, 0, 12, { surface: 'ceramic', mat: { emissive: 0xffb45a, emissiveIntensity: 1.5, roughness: 0.25, envMapIntensity: 0.7 } });
       void glass;
-      sph(l, 0.035, '#c9a35a', 0.34, 2.84, 0, 12, 8, METP);
-      sph(l, 0.055, '#c9a35a', 0.34, 3.13, 0, 12, 10, METP);
-      sph(l, 0.04, IRONC, 0, 3.04, 0, 10, 8, METP);
+      sph(l, 0.035, '#c9a35a', 0.34, 2.84, 0, 8, 6, METP);
+      sph(l, 0.055, '#c9a35a', 0.34, 3.13, 0, 10, 6, METP);
+      sph(l, 0.04, IRONC, 0, 3.04, 0, 8, 6, METP);
       // Warm pool of light on the pavement.
       const pool = new THREE.Mesh(new THREE.CircleGeometry(0.8, 24), pbrMaterial('#ffd58d', { surface: 'paint', transparent: true, opacity: 0.14, depthWrite: false, emissive: 0xffb14a, emissiveIntensity: 0.3 }));
       pool.rotation.x = -Math.PI / 2;
@@ -906,15 +940,15 @@ export class World {
     }
 
     // --- Opposite pavement, far lamps, parked cars and a long row of townhouses ---
-    const farWalk = new THREE.Mesh(new THREE.PlaneGeometry(80, 1.9), sidewalkMaterial(23));
+    const farWalk = new THREE.Mesh(new THREE.PlaneGeometry(140, 1.9), sidewalkMaterial(40));
     farWalk.rotation.x = -Math.PI / 2;
     farWalk.position.set(0, -0.02, 10.78);
     farWalk.receiveShadow = true;
     g.add(farWalk);
-    rbox(g, 80, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 9.88, CONCP);
-    rbox(g, 80, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 11.68, CONCP);
+    rbox(g, 140, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 9.88, CONCP);
+    rbox(g, 140, 0.11, 0.16, 0.035, '#bfb29c', 0, 0, 11.68, CONCP);
     // Narrow front-garden strip between the far pavement and the houses.
-    const gardenStrip = new THREE.Mesh(new THREE.PlaneGeometry(80, 1.2), grassGroundMaterial(26));
+    const gardenStrip = new THREE.Mesh(new THREE.PlaneGeometry(140, 1.2), grassGroundMaterial(45));
     gardenStrip.rotation.x = -Math.PI / 2;
     gardenStrip.position.set(0, -0.03, 12.34);
     gardenStrip.receiveShadow = true;
@@ -957,11 +991,24 @@ export class World {
     car(-7.4, 9.02, '#6f9d92', Math.PI);
     car(6.1, 6.02, '#c47b62', 0);
     car(13.6, 9.02, '#e3d5b8', Math.PI);
+    car(-21.8, 6.02, '#5d7ba3', 0);
+    car(23.4, 9.02, '#93a573', Math.PI);
+    car(-35.2, 9.02, '#d98a5f', Math.PI);
+    car(34.1, 6.02, '#dcd0b8', 0);
 
     lamp(-12.4, 10.2);
     lamp(10.6, 10.2);
+    lamp(-31.0, 10.2);
+    lamp(30.4, 10.2);
+    lamp(-49.6, 10.2);
+    lamp(49.2, 10.2);
+    lamp(-21.5, 4.86);
+    lamp(21.8, 4.86);
+    lamp(31.6, 4.86);
+    lamp(-31.8, 4.86);
 
-    // Compact townhouses keep the whole street filled at a low triangle count.
+    // Townhouses line the whole street, then a second row behind them and rolling hills
+    // close the horizon from every angle.
     const townhouse = (
       hx: number,
       w: number,
@@ -972,42 +1019,56 @@ export class World {
       doorCol: string,
       awnCol: string,
       trim: string,
+      hz = 14.35,
+      target: THREE.Group = g,
+      simple = false,
     ) => {
-      const hz = 14.35;
       const fz = hz - d / 2 - 0.02;
-      kbox(g, w, h, d, wallCol, hx, h / 2, hz, PAINP);
-      kbox(g, w + 0.14, 0.34, d + 0.14, '#b9af9b', hx, 0.17, hz, CONCP);
-      kbox(g, w + 0.22, 0.09, d + 0.22, trim, hx, h + 0.015, hz, PAINP);
+      kbox(target, w, h, d, wallCol, hx, h / 2, hz, PAINP);
+      kbox(target, w + 0.14, 0.34, d + 0.14, '#b9af9b', hx, 0.17, hz, CONCP);
+      kbox(target, w + 0.22, 0.09, d + 0.22, trim, hx, h + 0.015, hz, PAINP);
+      // Floor band between storeys.
+      kbox(target, w + 0.04, 0.075, 0.08, trim, hx, 2.46, fz - 0.025, PAINP);
       // Pyramidal roof.
       const roof = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4), pbrMaterial(roofCol, { surface: 'paint' }));
       roof.rotation.y = Math.PI / 4;
       roof.scale.set((w / 2 + 0.34) / 0.7071, 1.3, (d / 2 + 0.34) / 0.7071);
       roof.position.set(hx, h + 0.66, hz);
-      g.add(roof);
+      target.add(roof);
       // Chimney.
-      kbox(g, 0.4, 1.2, 0.4, '#b06a52', hx + w * 0.22, h + 0.52, hz + d * 0.08, PAINP);
-      kbox(g, 0.48, 0.09, 0.48, '#8f5542', hx + w * 0.22, h + 1.13, hz + d * 0.08, PAINP);
-      // Front door with frame and step.
-      const dx = hx - w * 0.21;
-      kbox(g, 0.62, 1.2, 0.08, doorCol, dx, 0.62, fz, WOODP);
-      kbox(g, 0.78, 0.09, 0.11, trim, dx, 1.29, fz, PAINP);
-      kbox(g, 0.78, 0.09, 0.11, trim, dx, 0.04, fz - 0.22, CONCP);
-      sph(g, 0.035, '#c9a35a', dx + 0.19, 0.66, fz - 0.055, 8, 6, METP);
-      // Shop window with mullions and a flower box.
-      const wx = hx + w * 0.22;
-      kbox(g, 1.02, 0.94, 0.06, trim, wx, 1.36, fz, PAINP);
-      kbox(g, 0.86, 0.78, 0.03, '#6b8d95', wx, 1.36, fz - 0.035, PAINP);
-      kbox(g, 0.045, 0.78, 0.025, trim, wx, 1.36, fz - 0.055, PAINP);
-      kbox(g, 0.86, 0.045, 0.025, trim, wx, 1.36, fz - 0.055, PAINP);
-      kbox(g, 0.94, 0.13, 0.17, '#7a5335', wx, 0.84, fz - 0.09, WOODP);
-      for (let i = 0; i < 4; i++) sph(g, 0.075, i % 2 ? '#739c64' : '#e8c14c', wx - 0.33 + i * 0.22, 0.94, fz - 0.09, 6, 4, FOLP);
-      kbox(g, 1.12, 0.035, 0.44, awnCol, wx, 1.93, fz - 0.14, { ...FABP, rx: 0.38 });
-      // Upper floor windows.
+      kbox(target, 0.4, 1.2, 0.4, '#b06a52', hx + w * 0.22, h + 0.52, hz + d * 0.08, PAINP);
+      kbox(target, 0.48, 0.09, 0.48, '#8f5542', hx + w * 0.22, h + 1.13, hz + d * 0.08, PAINP);
+      if (!simple) {
+        // Front door with frame, glazed panel, step and little canopy.
+        const dx = hx - w * 0.21;
+        kbox(target, 0.62, 1.2, 0.08, doorCol, dx, 0.62, fz, WOODP);
+        kbox(target, 0.34, 0.4, 0.02, '#5d7a84', dx, 0.86, fz - 0.045, PAINP);
+        kbox(target, 0.78, 0.09, 0.11, trim, dx, 1.29, fz, PAINP);
+        kbox(target, 0.94, 0.06, 0.34, trim, dx, 1.41, fz - 0.16, { ...PAINP, rx: 0.24 });
+        kbox(target, 0.78, 0.09, 0.11, trim, dx, 0.04, fz - 0.22, CONCP);
+        sph(target, 0.035, '#c9a35a', dx + 0.19, 0.66, fz - 0.055, 8, 6, METP);
+        // Shop window with mullions, shutters and a flower box.
+        const wx = hx + w * 0.22;
+        kbox(target, 1.02, 0.94, 0.06, trim, wx, 1.36, fz, PAINP);
+        kbox(target, 0.86, 0.78, 0.03, '#6b8d95', wx, 1.36, fz - 0.035, PAINP);
+        kbox(target, 0.045, 0.78, 0.025, trim, wx, 1.36, fz - 0.055, PAINP);
+        kbox(target, 0.86, 0.045, 0.025, trim, wx, 1.36, fz - 0.055, PAINP);
+        for (const sx of [-0.64, 0.64]) kbox(target, 0.2, 0.86, 0.045, doorCol, wx + sx, 1.36, fz - 0.015, PAINP);
+        kbox(target, 0.94, 0.13, 0.17, '#7a5335', wx, 0.84, fz - 0.09, WOODP);
+        for (let i = 0; i < 4; i++) {
+          sph(target, 0.075, i % 2 ? '#739c64' : '#e8c14c', wx - 0.33 + i * 0.22, 0.94, fz - 0.09, 5, 3, FOLP);
+          if (i % 2 === 0) sph(target, 0.04, '#f2b7b2', wx - 0.31 + i * 0.22, 1.01, fz - 0.11, 5, 3, FOLP);
+        }
+        kbox(target, 1.12, 0.035, 0.44, awnCol, wx, 1.93, fz - 0.14, { ...FABP, rx: 0.38 });
+      }
+      // Upper floor windows with sills and shutters.
       for (const ux of [hx - w * 0.24, hx + w * 0.24]) {
-        kbox(g, 0.62, 0.74, 0.06, trim, ux, h - 1.05, fz, PAINP);
-        kbox(g, 0.48, 0.6, 0.03, '#6b8d95', ux, h - 1.05, fz - 0.035, PAINP);
-        kbox(g, 0.04, 0.6, 0.025, trim, ux, h - 1.05, fz - 0.055, PAINP);
-        kbox(g, 0.48, 0.04, 0.025, trim, ux, h - 1.05, fz - 0.055, PAINP);
+        kbox(target, 0.62, 0.74, 0.06, trim, ux, h - 1.05, fz, PAINP);
+        kbox(target, 0.48, 0.6, 0.03, '#6b8d95', ux, h - 1.05, fz - 0.035, PAINP);
+        kbox(target, 0.04, 0.6, 0.025, trim, ux, h - 1.05, fz - 0.055, PAINP);
+        kbox(target, 0.48, 0.04, 0.025, trim, ux, h - 1.05, fz - 0.055, PAINP);
+        kbox(target, 0.78, 0.07, 0.12, trim, ux, h - 1.46, fz - 0.02, PAINP);
+        if (!simple) for (const sx of [-0.44, 0.44]) kbox(target, 0.17, 0.66, 0.045, doorCol, ux + sx, h - 1.05, fz - 0.015, PAINP);
       }
     };
     const townStyles: [string, string, string, string][] = [
@@ -1020,14 +1081,130 @@ export class World {
       ['#b7c7b3', '#5a6a70', '#8a653f', '#8a653f'],
       ['#e3c9a2', '#a85f47', '#2f6b63', '#d98a5f'],
     ];
-    let thx = -33.6;
-    for (let i = 0; i < 19; i++) {
-      const w = 3.2 + ((i * 7) % 5) * 0.1;
-      const h = 4.35 + ((i * 5) % 7) * 0.17;
-      const d = 3.0 + ((i * 3) % 2) * 0.2;
-      const s = townStyles[(i * 3) % townStyles.length]!;
-      townhouse(thx + w / 2, w, h, d, s[0], s[1], s[2], s[3], i % 2 ? '#f3ead7' : '#efe3cd');
-      thx += w + (i % 4 === 3 ? 0.3 : 0.1);
+    let thx = -63.6;
+    let ti = 0;
+    while (thx < 62.5 && ti < 80) {
+      const w = 3.2 + ((ti * 7) % 5) * 0.1;
+      const h = 4.35 + ((ti * 5) % 7) * 0.17;
+      const d = 3.0 + ((ti * 3) % 2) * 0.2;
+      const s = townStyles[(ti * 3) % townStyles.length]!;
+      townhouse(thx + w / 2, w, h, d, s[0], s[1], s[2], s[3], ti % 2 ? '#f3ead7' : '#efe3cd');
+      thx += w + (ti % 4 === 3 ? 0.3 : 0.1);
+      ti++;
+    }
+    // Second row of larger houses behind the first adds depth from elevated views.
+    let bhx = -67;
+    let bi = 0;
+    while (bhx < 65 && bi < 40) {
+      const w = 4.2 + ((bi * 5) % 4) * 0.35;
+      const h = 5.3 + ((bi * 3) % 5) * 0.22;
+      const d = 4.0;
+      const s = townStyles[(bi * 5 + 2) % townStyles.length]!;
+      townhouse(bhx + w / 2, w, h, d, s[0], s[1], s[2], s[3], bi % 2 ? '#efe3cd' : '#f3ead7', 25.4, far, true);
+      bhx += w + (bi % 3 === 2 ? 0.9 : 0.25);
+      bi++;
+    }
+
+    // --- Rolling hills close the horizon in real geometry (hazy through the fog) ---
+    {
+      const hill = (x: number, z: number, w: number, top: number, d: number, color: string, seg: [number, number] = [14, 8]) => {
+        const m = sph(far, 1, color, x, -top * 0.5, z, seg[0], seg[1], FOLP);
+        m.scale.set(w, top * 1.5, d);
+        m.rotation.y = (x * 0.13 + z * 0.07) % Math.PI;
+        return m;
+      };
+      // Near ridge: pushed further out along the street so it never sits on the road.
+      const nearCols = ['#75916f', '#7a9674', '#708c6a'];
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + 0.22;
+        const ca = Math.cos(a);
+        const rr = 60 + 44 * ca * ca + Math.sin(i * 2.3) * 4;
+        const w = 15 + Math.abs(Math.sin(i * 1.3 + 0.4)) * 8;
+        const top = 8 + Math.abs(Math.sin(i * 2.1 + 1.0)) * 5;
+        hill(2.3 + ca * rr, -0.6 + Math.sin(a) * rr, w, top, w * 0.62, nearCols[i % nearCols.length]!);
+      }
+      // Middle ridge.
+      const midCols = ['#88a190', '#859d8b', '#8ca594'];
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + 0.55;
+        const rr = 92 + Math.sin(i * 1.9 + 0.7) * 9;
+        const w = 24 + Math.abs(Math.sin(i * 2.7 + 1.3)) * 12;
+        const top = 15 + Math.abs(Math.sin(i * 1.7 + 0.2)) * 8;
+        hill(2.3 + Math.cos(a) * rr, -0.6 + Math.sin(a) * rr, w, top, w * 0.6, midCols[i % midCols.length]!);
+      }
+      // Far ridge fading into the haze.
+      const farCols = ['#9fb4ae', '#a5b9b4', '#98aea8'];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + 0.15;
+        const rr = 122 + Math.sin(i * 2.9) * 10;
+        const w = 34 + Math.abs(Math.sin(i * 2.1 + 0.8)) * 16;
+        const top = 24 + Math.abs(Math.sin(i * 1.4 + 0.6)) * 10;
+        hill(2.3 + Math.cos(a) * rr, -0.6 + Math.sin(a) * rr, w, top, w * 0.6, farCols[i % farCols.length]!, [10, 6]);
+      }
+    }
+
+    // --- Shrubs, boulders and fallen petals dress the lawns ---
+    {
+      const bush = (bx: number, bz: number, sc: number, seed: number) => {
+        const cols = ['#5f8a58', '#6d9b5f', '#54804f'];
+        for (let i = 0; i < 3; i++) {
+          const a = i * 2.4 + seed;
+          const b = sph(g, 0.55 * sc, cols[(i + seed) % 3]!, bx + Math.cos(a) * 0.36 * sc, 0.36 * sc, bz + Math.sin(a) * 0.3 * sc, 9, 6, FOLP);
+          b.scale.set(1, 0.82, 1);
+        }
+        for (let j = 0; j < 4; j++) {
+          const a = j * 1.6 + seed;
+          leaf(g, 0.34, 0.17, cols[(j + 1) % 3]!, bx + Math.cos(a) * 0.62 * sc, 0.42 * sc, bz + Math.sin(a) * 0.55 * sc, -a, 0.5, 0.15, FOLP);
+        }
+        this.addContactShadow(g, bx, 0.006, bz, 0.85 * sc, 0.75 * sc);
+      };
+      const bushes: [number, number, number][] = [
+        [-13.5, -5.8, 1.0],
+        [14.5, -8.8, 1.1],
+        [-17.0, 0.2, 0.9],
+        [18.2, 2.6, 1.0],
+        [7.2, -13.8, 1.2],
+        [-10.0, -14.2, 1.0],
+        [-25.5, -3.5, 1.15],
+        [27.0, -7.5, 1.1],
+        [-12.5, -21.0, 1.2],
+        [13.0, -22.5, 1.25],
+        [-30.0, 2.0, 1.05],
+        [32.0, -1.5, 1.1],
+        [3.5, -25.5, 1.2],
+        [-36.0, -10.0, 1.15],
+        [37.0, -12.5, 1.15],
+        [-8.0, 15.9, 0.9],
+        [8.4, 15.8, 0.9],
+        [-16.8, 15.8, 0.9],
+      ];
+      bushes.forEach(([bx, bz, sc], i) => bush(bx, bz, sc, i));
+      const rocks: [number, number, number][] = [
+        [-14.4, -6.6, 0.42],
+        [15.6, -9.5, 0.36],
+        [19.0, 3.4, 0.4],
+        [-26.4, -4.4, 0.46],
+        [8.6, -14.9, 0.38],
+        [-18.6, 0.9, 0.34],
+      ];
+      for (const [rx, rz, rs] of rocks) {
+        const r = sph(g, rs, '#9a9386', rx, rs * 0.42, rz, 7, 5, CONCP);
+        r.scale.set(1.2, 0.7, 0.95);
+        r.rotation.y = rx * 0.7 + rz * 0.3;
+      }
+      // Fallen petals under the blossom trees.
+      for (const [px, pz, n] of [
+        [-3.35, 4.84, 18],
+        [10.35, 1.0, 14],
+        [12.9, -1.2, 12],
+      ] as [number, number, number][]) {
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.399 + px;
+          const rr = 0.4 + ((i * 7) % 11) * 0.11;
+          const petal = sph(g, 0.035, i % 3 === 0 ? '#f4c6cb' : i % 3 === 1 ? '#e9a3ad' : '#f8dfe1', px + Math.cos(a) * rr, 0.014, pz + Math.sin(a) * rr * 0.8, 5, 3, FOLP);
+          petal.scale.set(1.5, 0.28, 1.0);
+        }
+      }
     }
 
     // --- Shopfront extras: wall menu, wall lantern and a rose trellis on the right wall ---
@@ -1073,21 +1250,54 @@ export class World {
       const tw = tx1 - tx0;
       for (let i = 0; i <= 7; i++) rbox(g, 0.032, 2.3, 0.032, 0.008, '#efe6d2', tx0 + (i / 7) * tw, 1.45, wallZ + 0.018, PAINP);
       for (let j = 0; j <= 8; j++) rbox(g, tw + 0.06, 0.032, 0.032, 0.008, '#efe6d2', (tx0 + tx1) / 2, 0.32 + (j / 8) * 2.26, wallZ + 0.018, PAINP);
-      // Climbing foliage and roses woven through the lattice.
+      // Climbing foliage and roses woven through the lattice, rooted in two leafy bushes.
       const greens = ['#5f8a58', '#739c64', '#6d9b5f', '#4f7b4a'];
-      for (let i = 0; i < 26; i++) {
+      for (const [bxp, sc] of [
+        [tx0 + 0.28, 0.36],
+        [tx1 - 0.3, 0.3],
+      ] as [number, number][]) {
+        const clump = sph(g, sc, '#5f8a58', bxp, sc * 0.55, wallZ + 0.16, 12, 8, FOLP);
+        clump.scale.set(1.15, 0.8, 0.9);
+        for (let j = 0; j < 5; j++) {
+          const a = j * 1.3 + bxp;
+          leaf(g, 0.24, 0.11, greens[j % greens.length]!, bxp + Math.cos(a) * 0.3, 0.34 + (j % 2) * 0.12, wallZ + 0.22, -a, 0.5, 0.2, FOLP);
+        }
+      }
+      for (let i = 0; i < 46; i++) {
         const lx = tx0 + 0.08 + Math.abs(Math.sin(i * 3.7 + 0.6)) * (tw - 0.16);
         const ly = 0.42 + Math.abs(Math.sin(i * 1.9 + 1.3)) * 2.05;
         const lr = i * 2.2;
-        leaf(g, 0.2 + (i % 3) * 0.04, 0.09, greens[i % greens.length]!, lx, ly, wallZ + 0.045, lr, 0.25, 0.1, FOLP);
-        if (i % 3 === 0) leaf(g, 0.16, 0.075, greens[(i + 1) % greens.length]!, lx + 0.05, ly - 0.06, wallZ + 0.05, lr + 1.4, 0.4, 0.1, FOLP);
+        leaf(g, 0.19 + (i % 3) * 0.04, 0.085, greens[i % greens.length]!, lx, ly, wallZ + 0.05, lr, 0.25, 0.1, FOLP);
+        if (i % 2 === 0) leaf(g, 0.15, 0.07, greens[(i + 1) % greens.length]!, lx + 0.06, ly - 0.05, wallZ + 0.055, lr + 1.4, 0.4, 0.1, FOLP);
       }
+      for (let i = 0; i < 13; i++) {
+        const rx = tx0 + 0.14 + Math.abs(Math.sin(i * 5.1 + 0.3)) * (tw - 0.28);
+        const ry = 0.5 + Math.abs(Math.sin(i * 2.3 + 0.9)) * 1.92;
+        sph(g, 0.06, i % 2 ? '#e48593' : '#f3c0c4', rx, ry, wallZ + 0.075, 8, 6, FOLP);
+        sph(g, 0.022, '#e8c14c', rx, ry + 0.01, wallZ + 0.12, 6, 4, FOLP);
+      }
+      // Timber flower box with blooms under the big front window.
+      const wbx = -2.475;
+      rbox(g, 1.76, 0.2, 0.22, 0.03, '#7a5335', wbx, 0.83, wallZ + 0.11, WOODP);
+      rbox(g, 1.68, 0.05, 0.26, 0.02, '#3d6f66', wbx, 0.945, wallZ + 0.11, PAINP);
+      for (const bx of [wbx - 0.55, wbx + 0.55]) rbox(g, 0.07, 0.18, 0.16, 0.02, '#6b432b', bx, 0.66, wallZ + 0.07, WOODP);
       for (let i = 0; i < 9; i++) {
-        const rx = tx0 + 0.16 + Math.abs(Math.sin(i * 5.1 + 0.3)) * (tw - 0.32);
-        const ry = 0.55 + Math.abs(Math.sin(i * 2.3 + 0.9)) * 1.85;
-        sph(g, 0.055, i % 2 ? '#e48593' : '#f3c0c4', rx, ry, wallZ + 0.07, 8, 6, FOLP);
-        sph(g, 0.02, '#e8c14c', rx, ry + 0.01, wallZ + 0.11, 6, 4, FOLP);
+        const fx = wbx - 0.82 + i * 0.205;
+        leaf(g, 0.22, 0.1, i % 2 ? '#5f8a58' : '#739c64', fx, 1.02, wallZ + 0.13, i * 1.3, 0.5, 0.2, FOLP);
+        leaf(g, 0.18, 0.08, i % 2 ? '#739c64' : '#4f7b4a', fx + 0.06, 1.0, wallZ + 0.2, i * 1.9 + 0.7, 0.65, 0.25, FOLP);
       }
+      const bloomCols = ['#d98a86', '#e8c14c', '#f5efe0', '#b58bd1', '#e19555', '#f2b7b2'];
+      for (let i = 0; i < 8; i++) {
+        const fx = wbx - 0.76 + i * 0.215;
+        addBloom(fx, 1.075 + (i % 2) * 0.035, wallZ + 0.15 + (i % 3) * 0.025, bloomCols[(i + 2) % bloomCols.length]!, 0.7);
+      }
+      // Matching wall lantern on the left of the window.
+      const lx = -3.72;
+      tube(g, [[lx, 2.44, wallZ], [lx, 2.53, wallZ + 0.12], [lx, 2.49, wallZ + 0.26]], 0.022, IRONC, METP, 12, 6);
+      lathe(g, [[0.001, 0.18], [0.075, 0.18], [0.11, 0.12], [0.13, 0.04], [0.1, 0], [0.001, 0]], IRONC, lx, 2.34, wallZ + 0.26, 14, METP);
+      lathe(g, [[0.001, 0], [0.08, 0], [0.095, 0.035], [0.085, 0.11], [0.04, 0.13], [0.001, 0.13]], '#ffe4ad', lx, 2.2, wallZ + 0.26, 14, { surface: 'ceramic', mat: { emissive: 0xffb45a, emissiveIntensity: 1.2, roughness: 0.3, envMapIntensity: 0.6 } });
+      lathe(g, [[0.001, 0], [0.06, 0], [0.075, 0.018], [0.045, 0.05], [0.001, 0.06]], IRONC, lx, 2.155, wallZ + 0.26, 12, METP);
+      sph(g, 0.028, '#c9a35a', lx, 2.51, wallZ + 0.26, 10, 8, METP);
     }
 
     // --- Striped canvas awning over the shop window and door ---
@@ -1120,7 +1330,13 @@ export class World {
     }
 
     markShadows(g);
-    bakeStatic(g);
+    // 24 m chunks let the camera and shadow frustums cull the long street and lawns.
+    bakeStatic(g, 24);
+
+    // Distant town, hills and far trees receive light and fog but skip the shadow pass.
+    markShadows(far, false, true);
+    bakeStatic(far);
+    g.add(far);
 
     // The awning stays separate so it scales with the cut-away facade in title and planner views.
     markShadows(awning);
@@ -1128,74 +1344,6 @@ export class World {
     g.add(awning);
     this.awningGroup = awning;
 
-    // --- Distant hills and tree line ring so the horizon never ends in bare grass ---
-    {
-      const tex = canvasTexture('exterior:horizon', 2048, 256, (ctx, w, h) => {
-        ctx.clearRect(0, 0, w, h);
-        const ridge = (baseY: number, amp: number, col: string, seed: number) => {
-          ctx.beginPath();
-          ctx.moveTo(0, h);
-          for (let x = 0; x <= w; x += 8) {
-            const t = (x / w) * Math.PI * 2;
-            const y =
-              baseY +
-              Math.sin(t * 3 + seed) * amp +
-              Math.sin(t * 7 + seed * 2.3) * amp * 0.42 +
-              Math.sin(t * 13 + seed * 0.7) * amp * 0.18;
-            ctx.lineTo(x, y);
-          }
-          ctx.lineTo(w, h);
-          ctx.closePath();
-          ctx.fillStyle = col;
-          ctx.fill();
-        };
-        // Far and middle ridges in hazy blue-greens.
-        ridge(138, 15, '#a7bcb1', 0.4);
-        ridge(154, 11, '#8ea999', 1.7);
-        // Near tree line.
-        ctx.fillStyle = '#6f8f77';
-        ctx.beginPath();
-        ctx.moveTo(0, h);
-        for (let x = 0; x <= w; x += 6) {
-          const t = (x / w) * Math.PI * 2;
-          const y = 175 + Math.sin(t * 11 + 0.6) * 5 + Math.sin(t * 23 + 1.2) * 3 + Math.sin(t * 37) * 2;
-          ctx.lineTo(x, y);
-        }
-        ctx.lineTo(w, h);
-        ctx.closePath();
-        ctx.fill();
-        // Rounded treetops dotted along the near line.
-        for (let i = 0; i < 120; i++) {
-          const x = (i / 120) * w + Math.sin(i * 12.9898) * 5;
-          const r = 7 + (Math.sin(i * 7.13) + 1) * 3.5;
-          const yy = 186 - Math.abs(Math.sin(i * 3.7)) * 4 - r * 0.55;
-          ctx.fillStyle = i % 3 === 0 ? '#63855f' : i % 3 === 1 ? '#6b8c6a' : '#5d7d5e';
-          for (const off of [-w, 0, w]) {
-            ctx.beginPath();
-            ctx.arc(x + off, yy, r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        const base = ctx.createLinearGradient(0, 188, 0, h);
-        base.addColorStop(0, 'rgba(108,138,96,0)');
-        base.addColorStop(0.35, '#708c62');
-        base.addColorStop(1, '#6c8a60');
-        ctx.fillStyle = base;
-        ctx.fillRect(0, 188, w, h - 188);
-      });
-      tex.wrapS = THREE.RepeatWrapping;
-      const ringMat = new THREE.MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-        side: THREE.BackSide,
-      });
-      const ringMesh = new THREE.Mesh(new THREE.CylinderGeometry(44, 44, 16, 72, 1, true), ringMat);
-      ringMesh.position.set(0, 5.5, 1.5);
-      ringMesh.userData.noShadow = true;
-      g.add(ringMesh);
-    }
   }
 
   // ------------------------------------------------------------------
@@ -3800,7 +3948,7 @@ export class World {
     }
     if (Math.abs(next - this.renderScale) > 0.01) {
       this.renderScale = next;
-      this.resize();
+      this.refreshRenderScale();
     }
   }
 
