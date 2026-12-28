@@ -10,7 +10,7 @@ import { pbrMaterial, vertexColorPbrMaterial, type PbrOptions, type SurfaceKind 
  */
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
-const MATERIAL_SIDE_UV = new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2);
+const QUAD_UVS = [0, 0, 1, 0, 1, 1, 0, 1];
 
 function n(v: number): string {
   return (Math.round(v * 1000) / 1000).toString();
@@ -234,7 +234,30 @@ export function bakeStatic(root: THREE.Group, chunkSize = 0): THREE.Group {
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
     }
-    if (!g.getAttribute('uv')) g.setAttribute('uv', MATERIAL_SIDE_UV.clone());
+    // Every merged geometry needs one uv per vertex; mergeGeometries concatenates
+    // attributes blindly, so a short uv buffer makes the whole draw call invalid.
+    const posCount = g.getAttribute('position').count;
+    const uvAttr = g.getAttribute('uv');
+    if (!uvAttr || uvAttr.count !== posCount) {
+      const uvArr = new Float32Array(posCount * 2);
+      const srcPos = o.geometry.getAttribute('position');
+      if (!uvAttr && srcPos && srcPos.count === 4) {
+        // Flat quad panels keep their 0..1 layout across the triangulated faces.
+        const order = (o.geometry.index ? o.geometry.index.array : [0, 1, 2, 3]) as ArrayLike<number>;
+        for (let i = 0; i < posCount; i++) {
+          const s = order[i % order.length]!;
+          uvArr[i * 2] = QUAD_UVS[s * 2]!;
+          uvArr[i * 2 + 1] = QUAD_UVS[s * 2 + 1]!;
+        }
+      } else if (uvAttr && uvAttr.count > 0) {
+        for (let i = 0; i < posCount; i++) {
+          const s = i % uvAttr.count;
+          uvArr[i * 2] = uvAttr.getX(s);
+          uvArr[i * 2 + 1] = uvAttr.getY(s);
+        }
+      }
+      g.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+    }
     if (vc) {
       const col = (material as THREE.MeshStandardMaterial).color;
       const count = g.getAttribute('position').count;
