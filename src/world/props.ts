@@ -561,7 +561,7 @@ function buildCashier(g: THREE.Group, item: PlacedItem): void {
   rbox(face, 0.148, 0.008, 0.075, 0.008, '#0d1517', 0, 0.027, 0.055, P);
   const readerScreen = new THREE.Mesh(planeGeo(0.132, 0.062), screenMaterial(readerScreenTexture()));
   readerScreen.position.set(0, 0.032, 0.055);
-  readerScreen.rotation.x = -Math.PI / 2;
+  readerScreen.rotation.set(-Math.PI / 2, 0, Math.PI);
   readerScreen.userData.noShadow = true;
   face.add(readerScreen);
   // Keypad: four rows of soft keys with coloured action keys on the bottom row.

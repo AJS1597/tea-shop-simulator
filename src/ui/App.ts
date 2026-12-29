@@ -1,8 +1,9 @@
 import { GameCore } from '../game/core';
 import type { ActionError } from '../game/core';
-import { createInitialState, stockOf, allShelfStock } from '../game/state';
+import { applyCheat, createInitialState, stockOf, allShelfStock } from '../game/state';
 import {
   CATALOG_TYPES,
+  CHEAT_MONEY,
   DELIVERY_FEE,
   FERT_KEY,
   GROWABLE_IDS,
@@ -79,7 +80,7 @@ type Overlay =
   | { kind: 'completion' }
   | {
       kind: 'planner';
-      tab: 'catalog' | 'move' | 'sell';
+      tab: 'move' | 'sell';
       room: 'shop' | 'backroom';
       selectedType: ItemType | null;
       selectedUid: string | null;
@@ -166,6 +167,7 @@ export class App {
   private plannerGhostValid = true;
   private plannerHintSeen = false;
   private ignoreEscapeUntil = 0;
+  private konamiStep = 0;
 
   constructor() {
     this.canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -238,6 +240,7 @@ export class App {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
+    if (this.core.state.flags.cheat) this.core.state.money = CHEAT_MONEY;
     if (!document.hidden) {
       if (this.shouldTick()) {
         this.simAcc += dt;
@@ -369,6 +372,7 @@ export class App {
   private afterAction(): void {
     this.world.invalidateAim();
     this.drainEvents();
+    if (this.core.state.flags.cheat) this.core.state.money = CHEAT_MONEY;
     this.saveIfPossible();
     this.updateHud();
   }
@@ -416,7 +420,7 @@ export class App {
   private closeToPlay(click: boolean): void {
     this.setOverlay(null);
     this.afterOverlayClosed();
-    if (!this.overlay && click) this.world.requestLock();
+    void click;
   }
 
   private closeToPlayNoLock(): void {
@@ -440,6 +444,7 @@ export class App {
     if (!next) {
       this.world.setMode('play');
       this.world.setInputEnabled(true);
+      this.world.requestLock();
     } else if (next.kind === 'title') {
       this.world.setMode('title');
       this.world.setInputEnabled(false);
@@ -751,7 +756,7 @@ export class App {
   private openPlanner(): void {
     const ov: PlannerOverlay = {
       kind: 'planner',
-      tab: 'catalog',
+      tab: 'move',
       room: 'shop',
       selectedType: null,
       selectedUid: null,
@@ -769,7 +774,7 @@ export class App {
   private reopenPlanner(): void {
     const saved = this.lastPlanner ?? {
       kind: 'planner' as const,
-      tab: 'catalog' as const,
+      tab: 'move' as const,
       room: 'shop' as const,
       selectedType: null,
       selectedUid: null,
@@ -794,7 +799,6 @@ export class App {
     this.saveIfPossible();
     if (this.storageBlocked) this.savingNoticeUntil = performance.now() + 10000;
     this.setOverlay(null);
-    this.world.requestLock();
   }
 
   private startContinue(): void {
@@ -822,7 +826,6 @@ export class App {
       this.setOverlay({ kind: 'summary' });
     } else {
       this.setOverlay(null);
-      this.world.requestLock();
       this.afterOverlayClosed();
     }
   }
@@ -1247,8 +1250,40 @@ export class App {
   // Keyboard
   // ------------------------------------------------------------------
 
+  private trackKonami(code: string): boolean {
+    const seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
+    if (code === seq[this.konamiStep]) {
+      this.konamiStep += 1;
+      if (this.konamiStep >= seq.length) {
+        this.konamiStep = 0;
+        return true;
+      }
+    } else {
+      this.konamiStep = code === seq[0] ? 1 : 0;
+    }
+    return false;
+  }
+
+  private applyKonami(): void {
+    applyCheat(this.core.state);
+    if (this.overlay?.kind === 'title') this.overlay.confirming = false;
+    this.saveIfPossible();
+    this.world.invalidateAim();
+    this.audio.play('bell');
+    this.renderOverlay();
+  }
+
   private onKeyDown(e: KeyboardEvent): void {
     this.unlockAudio();
+    if (this.overlay?.kind === 'title') {
+      if (!e.repeat && this.trackKonami(e.code)) {
+        e.preventDefault();
+        this.applyKonami();
+        return;
+      }
+    } else {
+      this.konamiStep = 0;
+    }
     if (e.code === 'Escape') {
       if (this.overlay || true) {
         e.preventDefault();
@@ -1438,7 +1473,7 @@ export class App {
     else this.core.cancelPrep();
     this.setOverlay(null);
     this.afterOverlayClosed();
-    if (!this.overlay && click) this.world.requestLock();
+    void click;
   }
 
   // ------------------------------------------------------------------
@@ -2206,7 +2241,7 @@ export class App {
   // ------------------------------------------------------------------
 
   private plannerGhostType(ov: PlannerOverlay): ItemType | null {
-    if (ov.tab === 'catalog') return ov.selectedType;
+    if (ov.selectedType) return ov.selectedType;
     if (ov.tab === 'move' && ov.selectedUid) return this.core.itemByUid(ov.selectedUid)?.type ?? null;
     return null;
   }
@@ -2226,7 +2261,7 @@ export class App {
     _itemUid: string | null,
   ): PlannerInfo {
     const ghostType = this.plannerGhostType(ov);
-    if (ov.tab === 'catalog' && ov.selectedType) {
+    if (ov.selectedType) {
       let valid = false;
       let hint = '';
       let seats: string | null = null;
@@ -2262,6 +2297,9 @@ export class App {
     }
     if (ov.tab === 'sell') {
       return { hint: copy.planner.sellHint, hintWarning: false, valid: true, seats: null };
+    }
+    if (ov.tab === 'move' && !ov.selectedUid) {
+      return { hint: copy.planner.moveHint, hintWarning: false, valid: true, seats: null };
     }
     void ghostType;
     return { hint: '', hintWarning: false, valid: true, seats: null };
@@ -2308,64 +2346,47 @@ export class App {
     let detail: PlannerDetailView | null = null;
     const info = this.plannerHoverInfo(ov, this.hoverCell, this.hoverItemUid);
 
-    if (ov.tab === 'catalog') {
-      const pendingTypes = (Object.keys(st.pendingItems) as ItemType[]).filter(
-        (t) => (st.pendingItems[t] ?? 0) > 0,
-      );
-      const list: ItemType[] = [];
-      for (const t of [...pendingTypes, ...CATALOG_TYPES]) {
-        if (list.includes(t)) continue;
-        const def = ITEM_DEFS[t];
-        if (!def || def.room !== ov.room) continue;
-        if (!def.catalog && (st.pendingItems[t] ?? 0) <= 0) continue;
-        list.push(t);
-      }
-      for (const t of list) {
-        const def = ITEM_DEFS[t];
-        const pending = st.pendingItems[t] ?? 0;
-        const locked = level < def.unlock && pending <= 0;
-        const right = locked
-          ? copy.planner.levelGated(def.unlock)
-          : pending > 0
-            ? copy.planner.ownedPending
-            : money(def.cost);
-        rows.push({
-          key: t,
-          label: copy.itemNames[t],
-          right,
-          selected: ov.selectedType === t,
-          disabled: locked,
-          tip: '',
-        });
-      }
-      emptyLine = copy.planner.catalogEmpty;
-      if (ov.selectedType) {
-        const def = ITEM_DEFS[ov.selectedType];
-        const pending = st.pendingItems[ov.selectedType] ?? 0;
-        const priceLabel = pending > 0 ? copy.planner.ownedPending : money(def.cost);
-        detail = {
-          title: copy.itemNames[ov.selectedType],
-          meta: `${priceLabel} · ${copy.planner.size(def.w, def.d)}`,
-          use: copy.itemUses[ov.selectedType],
-        };
-      }
-    } else if (ov.tab === 'move') {
-      emptyLine = copy.planner.moveEmpty;
-      for (const it of st.items.filter((i) => i.room === ov.room)) {
-        const inUse = this.core.itemInUse(it.uid);
-        rows.push({
-          key: it.uid,
-          label: copy.itemNames[it.type],
-          right: inUse ? copy.planner.inUse : '',
-          selected: ov.selectedUid === it.uid,
-          disabled: inUse,
-          tip: inUse ? copy.planner.blockedTip : '',
-        });
-      }
-      if (ov.selectedUid) {
-        const it = this.core.itemByUid(ov.selectedUid);
-        if (it) {
-          const def = ITEM_DEFS[it.type];
+    const pendingTypes = (Object.keys(st.pendingItems) as ItemType[]).filter(
+      (t) => (st.pendingItems[t] ?? 0) > 0,
+    );
+    const list: ItemType[] = [];
+    for (const t of [...pendingTypes, ...CATALOG_TYPES]) {
+      if (list.includes(t)) continue;
+      const def = ITEM_DEFS[t];
+      if (!def || def.room !== ov.room) continue;
+      if (!def.catalog && (st.pendingItems[t] ?? 0) <= 0) continue;
+      list.push(t);
+    }
+    for (const t of list) {
+      const def = ITEM_DEFS[t];
+      const pending = st.pendingItems[t] ?? 0;
+      const locked = level < def.unlock && pending <= 0;
+      const right = locked
+        ? copy.planner.levelGated(def.unlock)
+        : pending > 0
+          ? copy.planner.ownedPending
+          : money(def.cost);
+      rows.push({
+        key: t,
+        label: copy.itemNames[t],
+        right,
+        selected: ov.selectedType === t,
+        disabled: locked,
+        tip: '',
+      });
+    }
+    emptyLine = copy.planner.catalogEmpty;
+    if (ov.selectedUid) {
+      const it = this.core.itemByUid(ov.selectedUid);
+      if (it) {
+        const def = ITEM_DEFS[it.type];
+        if (ov.tab === 'sell') {
+          detail = {
+            title: copy.itemNames[it.type],
+            sellRefund: money(Math.floor(def.cost / 2)),
+            sellError: ov.sellError ?? undefined,
+          };
+        } else {
           detail = {
             title: copy.itemNames[it.type],
             meta: copy.planner.size(def.w, def.d),
@@ -2373,30 +2394,15 @@ export class App {
           };
         }
       }
-    } else {
-      emptyLine = copy.planner.sellEmpty;
-      for (const it of st.items.filter((i) => i.room === ov.room && ITEM_DEFS[i.type].sellable)) {
-        const inUse = this.core.itemInUse(it.uid);
-        rows.push({
-          key: it.uid,
-          label: copy.itemNames[it.type],
-          right: inUse ? copy.planner.inUse : '',
-          selected: ov.selectedUid === it.uid,
-          disabled: inUse,
-          tip: inUse ? copy.planner.blockedTip : '',
-        });
-      }
-      if (ov.selectedUid) {
-        const it = this.core.itemByUid(ov.selectedUid);
-        if (it) {
-          const def = ITEM_DEFS[it.type];
-          detail = {
-            title: copy.itemNames[it.type],
-            sellRefund: money(Math.floor(def.cost / 2)),
-            sellError: ov.sellError ?? undefined,
-          };
-        }
-      }
+    } else if (ov.selectedType) {
+      const def = ITEM_DEFS[ov.selectedType];
+      const pending = st.pendingItems[ov.selectedType] ?? 0;
+      const priceLabel = pending > 0 ? copy.planner.ownedPending : money(def.cost);
+      detail = {
+        title: copy.itemNames[ov.selectedType],
+        meta: `${priceLabel} · ${copy.planner.size(def.w, def.d)}`,
+        use: copy.itemUses[ov.selectedType],
+      };
     }
 
     const warnings: string[] = [];
@@ -2441,7 +2447,7 @@ export class App {
     }
     const ov = this.overlay;
     if (!ov || ov.kind !== 'planner') return;
-    if (ov.tab === 'catalog' && ov.selectedType) {
+    if (ov.tab !== 'sell' && ov.selectedType) {
       if (!cell) return;
       const type = ov.selectedType;
       const code = this.core.checkPlaceItem(type, ov.room, cell.x, cell.z, ov.ghostRot);
@@ -2482,6 +2488,7 @@ export class App {
       if (itemUid) {
         const it = this.core.itemByUid(itemUid);
         if (!it || it.room !== ov.room || !ITEM_DEFS[it.type].sellable || this.core.itemInUse(itemUid)) return;
+        ov.selectedType = null;
         ov.selectedUid = itemUid;
         ov.sellError = null;
         this.requestPlannerRender();
@@ -2515,7 +2522,7 @@ export class App {
     ov: PlannerOverlay,
   ): void {
     if (action === 'planner-tab' && key) {
-      if (key === 'catalog' || key === 'move' || key === 'sell') {
+      if (key === 'move' || key === 'sell') {
         ov.tab = key;
         ov.selectedType = null;
         ov.selectedUid = null;
@@ -2536,37 +2543,18 @@ export class App {
         this.requestPlannerRender();
       }
     } else if (action === 'planner-select' && key) {
-      if (ov.tab === 'catalog') {
-        const t = key as ItemType;
-        const def = ITEM_DEFS[t];
-        if (!def || def.room !== ov.room) return;
-        const pending = this.core.state.pendingItems[t] ?? 0;
-        if (!def.catalog && pending <= 0) return;
-        if (this.core.level < def.unlock && pending <= 0) return;
-        ov.selectedType = t;
-        ov.selectedUid = null;
-        ov.ghostRot = 0;
-        ov.sellError = null;
-        this.requestPlannerRender();
-      } else if (ov.tab === 'move') {
-        const it = this.core.itemByUid(key);
-        if (!it || it.room !== ov.room || this.core.itemInUse(key)) return;
-        if (ov.selectedUid === key) {
-          ov.selectedUid = null;
-          ov.ghostRot = 0;
-        } else {
-          ov.selectedUid = key;
-          ov.ghostRot = it.rot;
-          ov.sellError = null;
-        }
-        this.requestPlannerRender();
-      } else if (ov.tab === 'sell') {
-        const it = this.core.itemByUid(key);
-        if (!it || it.room !== ov.room || !ITEM_DEFS[it.type].sellable || this.core.itemInUse(key)) return;
-        ov.selectedUid = key;
-        ov.sellError = null;
-        this.requestPlannerRender();
-      }
+      const t = key as ItemType;
+      const def = ITEM_DEFS[t];
+      if (!def || def.room !== ov.room) return;
+      const pending = this.core.state.pendingItems[t] ?? 0;
+      if (!def.catalog && pending <= 0) return;
+      if (this.core.level < def.unlock && pending <= 0) return;
+      ov.tab = 'move';
+      ov.selectedType = t;
+      ov.selectedUid = null;
+      ov.ghostRot = 0;
+      ov.sellError = null;
+      this.requestPlannerRender();
     } else if (action === 'planner-sell') {
       if (!ov.selectedUid) return;
       const res = this.core.sellItem(ov.selectedUid);

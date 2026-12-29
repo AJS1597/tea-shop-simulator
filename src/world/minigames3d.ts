@@ -283,9 +283,9 @@ export class Minigame3D {
     this.chopLaneCore = this.addBox(1, 0.004, 0.39, '#c4ee9c', 0.12, 0.9395, 0.07, coreMat);
     if (this.part) {
       const k = this.part.obj;
-      // Stand the knife upright on its cutting edge, blade pointing left, handle to the right.
+      // Stand the knife upright on its cutting edge, turned a quarter turn clockwise.
       k.rotation.order = 'YXZ';
-      k.rotation.set(Math.PI / 2, Math.PI, 0);
+      k.rotation.set(0, -Math.PI / 2, Math.PI / 2);
       k.position.set(0.115, 0.97, 0.07);
     }
     this.setupChopCut(0);

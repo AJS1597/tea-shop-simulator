@@ -549,6 +549,14 @@ export interface TeaBarView {
   brewTip: string;
 }
 
+function ingredientEffect(id: IngredientId): string {
+  const ing = INGREDIENTS[id];
+  const parts = ing.taste
+    .map((pts, i) => (pts > 0 ? copy.teaBar.tasteEffect(copy.tasteNames[i], wordForPoints(pts)) : ''))
+    .filter(Boolean);
+  return parts.join(', ');
+}
+
 function wantRow(i: number, previewWord: string, wants: (number | null)[] | null): string {
   const label = copy.tasteNames[i];
   if (!wants) {
@@ -589,7 +597,7 @@ export function teaBarScreen(v: TeaBarView): string {
           (p) =>
             `<button type="button" class="portion-row" data-action="teabar-add-prep" data-key="${p.index}"${
               v.bowl.length >= 3 ? ' disabled' : ''
-            }${Tooltip(copy.teaBar.addTip)}><span>${copy.ingredientNames[p.ingredient]}</span><span class="portion-end"><span>${copy.teaBar.stars(
+            }${Tooltip(copy.teaBar.addEffectTip(ingredientEffect(p.ingredient)))}><span>${copy.ingredientNames[p.ingredient]}</span><span class="portion-end"><span>${copy.teaBar.stars(
               p.stars,
             )}</span><span class="cue" aria-hidden="true">+</span></span></button>`,
         )
@@ -600,7 +608,7 @@ export function teaBarScreen(v: TeaBarView): string {
         .map(
           (p) =>
             `<button type="button" class="portion-row" data-action="teabar-remove-bowl" data-key="${p.index}"${Tooltip(
-              copy.teaBar.removeTip,
+              copy.teaBar.removeEffectTip(ingredientEffect(p.ingredient)),
             )}><span>${copy.ingredientNames[p.ingredient]}</span><span class="portion-end"><span>${copy.teaBar.stars(
               p.stars,
             )}</span><span class="cue" aria-hidden="true">−</span></span></button>`,
@@ -704,7 +712,7 @@ export interface PlannerDetailView {
 }
 
 export interface PlannerView {
-  tab: 'catalog' | 'move' | 'sell';
+  tab: 'move' | 'sell';
   room: 'shop' | 'backroom';
   showRoomSwitch: boolean;
   rows: PlannerRowView[];
@@ -718,7 +726,6 @@ export interface PlannerView {
 
 export function plannerScreen(v: PlannerView): string {
   const tabItems = [
-    { id: 'catalog', label: copy.planner.tabs.catalog },
     { id: 'move', label: copy.planner.tabs.move },
     { id: 'sell', label: copy.planner.tabs.sell },
   ];

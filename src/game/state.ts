@@ -1,14 +1,18 @@
 import {
   BACK_W,
   BACK_H,
+  CHEAT_MONEY,
   FERT_KEY,
   INGREDIENTS,
   INGREDIENT_IDS,
   ITEM_DEFS,
   GROWABLE_IDS,
+  LEVEL_XP,
+  MAX_LEVEL,
   PACK_IDS,
   START_DAY,
   START_MONEY,
+  UPGRADE_IDS,
   packKey,
   rawKey,
   seedKey,
@@ -109,6 +113,7 @@ export function createInitialState(seed = 20261226): GameState {
     flags: {
       tutorialDone: false,
       completedSeen: false,
+      cheat: false,
     },
     lastSummary: null,
   };
@@ -137,6 +142,13 @@ export function createInitialState(seed = 20261226): GameState {
   s.storage[rawKey('chamomile')] = 8;
 
   return s;
+}
+
+export function applyCheat(state: GameState): void {
+  state.xp = Math.max(state.xp, LEVEL_XP[MAX_LEVEL - 1]);
+  state.money = CHEAT_MONEY;
+  for (const id of UPGRADE_IDS) state.upgrades[id] = true;
+  state.flags.cheat = true;
 }
 
 export function newUid(state: GameState): string {

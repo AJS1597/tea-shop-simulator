@@ -313,7 +313,7 @@ export const copy = {
         'Press B to open the Shop Planner.',
         'Pick a catalog row and click the grid to place it.',
         'Press R to rotate. Right-click or Esc cancels.',
-        'Use Move to rearrange items and Sell to put them away for half price.',
+        'Click a placed item to move it. Switch to Sell to delete it for half price.',
         'Keep a clear path from the front door to every station and seat.',
       ],
       grow: [
@@ -516,7 +516,6 @@ export const copy = {
   planner: {
     heading: 'Shop Planner',
     tabs: {
-      catalog: 'Catalog',
       move: 'Move',
       sell: 'Sell',
     },
@@ -627,6 +626,9 @@ export const copy = {
     brewTipFull: 'The bowl holds three portions.',
     addTip: 'Add to bowl',
     removeTip: 'Remove from bowl',
+    tasteEffect: (name: string, word: string) => `${name}: ${word}`,
+    addEffectTip: (effects: string) => `Adds ${effects}. Click to add to the bowl.`,
+    removeEffectTip: (effects: string) => `Adds ${effects}. Click to remove from the bowl.`,
     stars: (n: number) => `${n} ${plural(n, 'star', 'stars')}`,
     close: 'Close',
     keyTip: 'Press 1, 2, or 3 to pick an order.',

@@ -54,7 +54,7 @@ const upgradeDetail: UpgradeDetailView = {
   notes: [],
 };
 const plannerBase: PlannerView = {
-  tab: 'catalog',
+  tab: 'move',
   room: 'shop',
   showRoomSwitch: true,
   rows: [{ key: 'chair', label: 'Chair', right: '$20.00', selected: true }],
@@ -136,8 +136,8 @@ const screens: [string, string][] = [
   ['minigame grind', minigameScreen('grind', 'Ginger Root')],
   ['minigame press', minigameScreen('press', 'Lemon')],
   ['minigame brew', minigameScreen('brew', '')],
-  ['planner catalog', plannerScreen(plannerBase)],
-  ['planner move', plannerScreen({ ...plannerBase, tab: 'move', rows: [{ key: 'i6', label: 'Table', right: '', selected: true }], detail: { title: 'Table', meta: '1 × 1', use: 'Chairs beside it make seats.' }, hint: 'Can place here' })],
+  ['planner move', plannerScreen(plannerBase)],
+  ['planner move selected', plannerScreen({ ...plannerBase, rows: [{ key: 'i6', label: 'Table', right: '', selected: true }], detail: { title: 'Table', meta: '1 × 1', use: 'Chairs beside it make seats.' }, hint: 'Can place here' })],
   ['planner sell', plannerScreen({ ...plannerBase, tab: 'sell', detail: { title: 'Rug', sellRefund: '$15.00' }, hint: copy.planner.sellHint })],
   ['planner empty', plannerScreen({ ...plannerBase, rows: [], emptyLine: 'Nothing here yet.', detail: null, hint: '', seats: '' })],
 ];

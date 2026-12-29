@@ -152,6 +152,7 @@ export interface GameState {
   flags: {
     tutorialDone: boolean;
     completedSeen: boolean;
+    cheat: boolean;
   };
   lastSummary: DaySummary | null;
 }

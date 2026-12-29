@@ -58,6 +58,7 @@ export const GOAL_REWARD_MONEY = 2500;
 export const GOAL_REWARD_XP = 25;
 
 export const START_MONEY = 5000;
+export const CHEAT_MONEY = 1000000000;
 export const START_DAY = 1;
 export const DELIVERY_FEE = 200;
 

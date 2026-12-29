@@ -1285,8 +1285,8 @@ export class World {
       sg.rotation.y = -0.14;
       for (const side of [-1, 1]) {
         const board = new THREE.Group();
-        board.position.set(0, 0.5, side * 0.13);
-        board.rotation.x = side * 0.16;
+        board.position.set(0, 0.5, side * 0.069);
+        board.rotation.x = -side * 0.16;
         rbox(board, 0.62, 0.86, 0.045, 0.018, OAKC, 0, 0, 0, WOODP);
         rbox(board, 0.52, 0.74, 0.022, 0.012, '#dfcba3', 0, 0.0, side * 0.028, PAINP);
         const boardTex = textTexture('FRESH\nTEA\nDAILY', { w: 320, h: 480, bg: '#223f3b', fg: '#f2dfb6', size: 64 });
@@ -4978,7 +4978,8 @@ export class World {
   }
 
   requestLock(): void {
-    if (this.mode !== 'play' || !this.inputEnabled || this.locked || this.lockFailed || this.focusUid) return;
+    if (this.mode !== 'play' || !this.inputEnabled || this.locked || this.focusUid) return;
+    this.lockFailed = false;
     try {
       const anyCanvas = this.canvas as HTMLCanvasElement & { requestPointerLock?: () => void | Promise<void> };
       if (typeof anyCanvas.requestPointerLock !== 'function') {
@@ -4990,6 +4991,7 @@ export class World {
         (res as Promise<void>).catch(() => {
           // The pointerlockerror event handles real denials. If no event fires,
           // the next click still falls back to look-by-drag when unlocked.
+          this.lockFailed = true;
         });
       }
     } catch {
@@ -5555,7 +5557,7 @@ export class World {
         return;
       }
       if (e.button === 0) {
-        if (this.locked || this.lockFailed) {
+        if (this.locked) {
           this.handlers.onInteract();
         } else {
           this.requestLock();
@@ -5653,6 +5655,7 @@ export class World {
 
     window.addEventListener('keydown', (e) => {
       if (this.mode === 'play' && this.inputEnabled) {
+        if (!this.locked && !this.focusUid && e.code !== 'Escape') this.requestLock();
         if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
           this.keys.add(e.code);
         }
